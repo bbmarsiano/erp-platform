@@ -11,13 +11,46 @@ export const useBom = (productId: string) =>
   useQuery({
     enabled: Boolean(productId),
     queryKey: ['mes', 'bom', productId],
-    queryFn: () => api.get(`/api/mes/bom/${productId}`).then((r) => r.data.data)
+    queryFn: async () => {
+      try {
+        const response = await api.get(`/api/mes/bom/${productId}`)
+        return response.data.data
+      } catch (error: any) {
+        if (error?.response?.status === 404) return null
+        throw error
+      }
+    }
+  })
+
+export const useBomVersions = (productId: string) =>
+  useQuery({
+    enabled: Boolean(productId),
+    queryKey: ['mes', 'bom', productId, 'versions'],
+    queryFn: () => api.get(`/api/mes/bom/${productId}/versions`).then((r) => r.data.data)
   })
 
 export const useCreateBom = () => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: { productId: string; version?: string }) => api.post('/api/mes/bom', data).then((r) => r.data.data),
+    mutationFn: (data: { productId: string; version: string; isActive?: boolean }) =>
+      api.post('/api/mes/bom', data).then((r) => r.data.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mes', 'bom'] })
+  })
+}
+
+export const useCloneBom = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { id: string; version: string }) =>
+      api.post(`/api/mes/bom/${args.id}/clone`, { version: args.version }).then((r) => r.data.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mes', 'bom'] })
+  })
+}
+
+export const useActivateBom = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/api/mes/bom/${id}/activate`, {}).then((r) => r.data.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['mes', 'bom'] })
   })
 }

@@ -204,18 +204,24 @@ Confirm quantities when goods arrive.
     keywords: ['производство', 'manufacturing', 'рецептура', 'bom', 'нареждане', 'work order', 'компонент', 'component'],
     content: {
       bg: `**Рецептури (BOM):**
-1. MES → Рецептури → "Създай"
-2. Изберете краен продукт
+1. MES → Рецептури → "Нова рецептура"
+2. Изберете краен продукт и въведете версия
 3. Добавете компоненти (материали + количества)
+4. Един продукт може да има няколко версии; активна е само една
+5. От детайла: "Нова версия от тази" клонира компонентите в неактивна версия
+6. "Активирай" прави избраната версия активна и деактивира текущата
 
 **Производствени нареждания:**
 1. Изберете рецептура и количество
 2. Статуси: Планирано → В изпълнение → Завършено
 3. При завършване: материалите се изписват, продуктът се заприхождава`,
       en: `**Bill of Materials (BOM):**
-1. MES → BOM → "Create"
-2. Select finished product
+1. MES → BOM → "New BOM"
+2. Select finished product and enter a version
 3. Add components (materials + quantities)
+4. A product can have several versions; only one is active
+5. From the detail page, "New version from this" clones components into an inactive version
+6. "Activate" makes the selected version active and deactivates the current one
 
 **Work Orders:**
 1. Select BOM and quantity

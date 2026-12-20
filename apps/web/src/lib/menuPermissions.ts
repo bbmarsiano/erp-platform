@@ -6,6 +6,7 @@ export const menuPermissions: Record<string, AppUserRole[]> = {
   wms: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'],
   scm: ['SUPER_ADMIN', 'ADMIN', 'MANAGER'],
   mes: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'],
+  'mes-bom-write': ['SUPER_ADMIN', 'ADMIN', 'MANAGER'],
   'pos': ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'],
   'pos-counterparties': ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'],
   'pos-invoices': ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'],
