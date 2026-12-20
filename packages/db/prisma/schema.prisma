@@ -200,7 +200,7 @@ model Product {
   issueLines   GoodsIssueLine[]
   purchaseOrderLines PurchaseOrderLine[]
   deliveryLines DeliveryLine[]
-  bom             BillOfMaterials?
+  boms            BillOfMaterials[]
   bomComponents   BomItem[]         @relation("BomComponent")
   workOrders      WorkOrder[]       @relation("WorkOrderProduct")
   consumptions    MaterialConsumption[] @relation("ConsumptionProduct")
@@ -353,7 +353,7 @@ model BillOfMaterials {
   id          String    @id @default(cuid())
   tenantId    String
   tenant      Tenant    @relation(fields: [tenantId], references: [id])
-  productId   String    @unique
+  productId   String
   product     Product   @relation(fields: [productId], references: [id])
   version     String    @default("1.0")
   isActive    Boolean   @default(true)
@@ -361,6 +361,10 @@ model BillOfMaterials {
   workOrders  WorkOrder[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@unique([tenantId, productId, version])
+  @@index([tenantId])
+  @@index([tenantId, productId])
 }
 
 model BomItem {

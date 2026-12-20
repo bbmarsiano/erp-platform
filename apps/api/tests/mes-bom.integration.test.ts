@@ -62,31 +62,59 @@ describe('MES BOM current behavior', () => {
     expect(storedItems[0]?.componentId).toBe(fixture.componentProductId)
   })
 
-  it('rejects a second BOM for the same product because productId is unique today', async () => {
+  it('creates a second inactive BOM for the same product and rejects a second active BOM with 409', async () => {
     fixture = await createMesFixture(app)
     await createBomWithComponent(app, fixture)
 
-    const second = await app.inject({
+    const inactive = await app.inject({
       method: 'POST',
       url: '/api/mes/bom',
       headers: authHeader(fixture.token),
-      payload: { productId: fixture.finishedProductId, version: '2.0' }
+      payload: { productId: fixture.finishedProductId, version: '2.0', isActive: false }
     })
 
-    expect(second.statusCode).toBeGreaterThanOrEqual(400)
+    expect(inactive.statusCode).toBe(200)
+    expect(inactive.json().data.version).toBe('2.0')
+    expect(inactive.json().data.isActive).toBe(false)
+
+    const secondActive = await app.inject({
+      method: 'POST',
+      url: '/api/mes/bom',
+      headers: authHeader(fixture.token),
+      payload: { productId: fixture.finishedProductId, version: '3.0' }
+    })
+
+    expect(secondActive.statusCode).toBe(409)
+    expect(secondActive.json().success).toBe(false)
+    expect(secondActive.json().error).toMatch(/активна рецепта/)
 
     const rows = await prisma.billOfMaterials.findMany({
-      where: { tenantId: fixture.tenantId, productId: fixture.finishedProductId }
+      where: { tenantId: fixture.tenantId, productId: fixture.finishedProductId },
+      orderBy: { version: 'asc' }
     })
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.version).toBe('1.0')
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.version)).toEqual(['1.0', '2.0'])
+    expect(rows.filter((row) => row.isActive)).toHaveLength(1)
+  })
+
+  it('rejects two BOM versions of the same product that share the same version string', async () => {
+    fixture = await createMesFixture(app)
+    await prisma.billOfMaterials.create({
+      data: {
+        tenantId: fixture.tenantId,
+        productId: fixture.finishedProductId,
+        version: '1.0',
+        isActive: true
+      }
+    })
 
     await expect(
       prisma.billOfMaterials.create({
         data: {
           tenantId: fixture.tenantId,
           productId: fixture.finishedProductId,
-          version: '2.0'
+          version: '1.0',
+          isActive: false
         }
       })
     ).rejects.toMatchObject({ code: 'P2002' })

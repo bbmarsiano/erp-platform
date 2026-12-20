@@ -13,14 +13,29 @@ const productsBomRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
     return createSuccessResponse(data)
   })
 
-  fastify.post('/bom', { preHandler: [authenticate] }, async (request) => {
+  fastify.post('/bom', { preHandler: [authenticate] }, async (request, reply) => {
     const body = request.body as { productId: string; version?: string; isActive?: boolean }
+    const isActive = body.isActive ?? true
+    if (isActive) {
+      const existingActive = await prisma.billOfMaterials.findFirst({
+        where: { tenantId: request.user.tenantId, productId: body.productId, isActive: true }
+      })
+      if (existingActive) {
+        return reply.status(409).send(
+          createErrorResponse(
+            'За този продукт вече съществува активна рецепта.',
+            'BOM_ACTIVE_EXISTS',
+            409
+          )
+        )
+      }
+    }
     const created = await prisma.billOfMaterials.create({
       data: {
         tenantId: request.user.tenantId,
         productId: body.productId,
         version: body.version ?? '1.0',
-        isActive: body.isActive ?? true
+        isActive
       }
     })
     return createSuccessResponse(created)

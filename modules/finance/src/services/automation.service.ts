@@ -24,8 +24,8 @@ export const POS_SALE_CANCELLED_MESSAGE =
 export const SCM_DELIVERY_CANCELLED_MESSAGE =
   'Доставката не беше потвърдена. Възникна грешка при създаване на счетоводен запис, затова цялата операция беше отменена и наличностите НЕ бяха променени. Моля опитайте отново или се свържете с поддръжка.'
 
-function isFinishedGood(product: { bom?: unknown | null; category?: string | null }): boolean {
-  if (product.bom) return true
+function isFinishedGood(product: { boms?: unknown[] | null; category?: string | null }): boolean {
+  if (product.boms && product.boms.length > 0) return true
   const category = (product.category ?? '').toLowerCase()
   return category.includes('продукция') || category.includes('production') || category.includes('finished')
 }
@@ -77,7 +77,7 @@ export async function onPosSaleCompleted(
       include: {
         lines: {
           include: {
-            product: { include: { bom: { select: { id: true } } } }
+            product: { include: { boms: { where: { isActive: true }, select: { id: true } } } }
           }
         }
       }
@@ -230,7 +230,7 @@ export async function onScmDeliveryConfirmed(
 
       const product = await tx.product.findFirst({
         where: { id: line.productId, tenantId: opts.tenantId },
-        include: { bom: { select: { id: true } } }
+        include: { boms: { where: { isActive: true }, select: { id: true } } }
       })
       if (!product) continue
 

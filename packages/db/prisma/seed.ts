@@ -138,22 +138,30 @@ async function main() {
   const prod002 = await prisma.product.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'PROD-002' } })
   const prod003 = await prisma.product.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'PROD-003' } })
 
-  await prisma.billOfMaterials.upsert({
-    where: { productId: prod001.id },
-    update: {},
-    create: {
-      tenantId: tenant.id,
-      productId: prod001.id,
-      version: '1.0',
-      isActive: true,
-      items: {
-        create: [
-          { componentId: prod002.id, quantity: 2, unit: 'кг.', note: 'Основна суровина' },
-          { componentId: prod003.id, quantity: 5, unit: 'бр.', note: 'Опаковка' }
-        ]
-      }
-    }
+  const existingBom = await prisma.billOfMaterials.findFirst({
+    where: { tenantId: tenant.id, productId: prod001.id, isActive: true }
   })
+  if (existingBom) {
+    await prisma.billOfMaterials.update({
+      where: { id: existingBom.id },
+      data: {}
+    })
+  } else {
+    await prisma.billOfMaterials.create({
+      data: {
+        tenantId: tenant.id,
+        productId: prod001.id,
+        version: '1.0',
+        isActive: true,
+        items: {
+          create: [
+            { componentId: prod002.id, quantity: 2, unit: 'кг.', note: 'Основна суровина' },
+            { componentId: prod003.id, quantity: 5, unit: 'бр.', note: 'Опаковка' }
+          ]
+        }
+      }
+    })
+  }
   console.log('✅ MES seed completed — BOM for PROD-001')
 
   const dispatchLocation = await prisma.location.findFirstOrThrow({
