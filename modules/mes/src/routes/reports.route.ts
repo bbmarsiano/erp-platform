@@ -1,9 +1,15 @@
-import { createSuccessResponse, authenticate } from '@dflow/core'
+import { createSuccessResponse, authenticate, requireRole, requireTenantModule } from '@dflow/core'
 import { prisma } from '@dflow/db'
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
 
+const mesReadGuards = [
+  authenticate,
+  requireRole('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'),
+  requireTenantModule('mes')
+]
+
 const reportsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
-  fastify.get('/reports/summary', { preHandler: [authenticate], schema: { tags: ['MES'] } }, async (request) => {
+  fastify.get('/reports/summary', { preHandler: mesReadGuards, schema: { tags: ['MES'] } }, async (request) => {
     const grouped = await prisma.workOrder.groupBy({
       by: ['status'],
       where: { tenantId: request.user.tenantId },
@@ -12,7 +18,7 @@ const reportsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     return createSuccessResponse(grouped)
   })
 
-  fastify.get('/reports/efficiency', { preHandler: [authenticate] }, async (request) => {
+  fastify.get('/reports/efficiency', { preHandler: mesReadGuards }, async (request) => {
     const orders = await prisma.workOrder.findMany({
       where: { tenantId: request.user.tenantId, status: 'COMPLETED' },
       include: { product: true }
@@ -33,7 +39,7 @@ const reportsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
   fastify.get(
     '/reports/orders-by-period',
-    { preHandler: [authenticate], schema: { tags: ['MES'], summary: 'Производствени нареждания по период' } },
+    { preHandler: mesReadGuards, schema: { tags: ['MES'], summary: 'Производствени нареждания по период' } },
     async (request) => {
       const { dateFrom, dateTo } = request.query as { dateFrom?: string; dateTo?: string }
       const from = dateFrom ? new Date(dateFrom) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
@@ -73,7 +79,7 @@ const reportsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
 
   fastify.get(
     '/reports/bom-summary',
-    { preHandler: [authenticate], schema: { tags: ['MES'], summary: 'Обобщение рецептури' } },
+    { preHandler: mesReadGuards, schema: { tags: ['MES'], summary: 'Обобщение рецептури' } },
     async (request) => {
       const boms = await prisma.billOfMaterials.findMany({
         where: { tenantId: request.user.tenantId },

@@ -1,4 +1,10 @@
-import { createErrorResponse, createSuccessResponse, authenticate } from '@dflow/core'
+import {
+  createErrorResponse,
+  createSuccessResponse,
+  authenticate,
+  requireRole,
+  requireTenantModule
+} from '@dflow/core'
 import { prisma } from '@dflow/db'
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
 import { listWorkOrders } from '../services/production.service'
@@ -118,14 +124,20 @@ const workOrderInclude = {
   consumptions: { include: { product: true, location: true } }
 } as const
 
+const mesOrderGuards = [
+  authenticate,
+  requireRole('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATOR'),
+  requireTenantModule('mes')
+]
+
 const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
-  fastify.get('/orders', { preHandler: [authenticate], schema: { tags: ['MES'] } }, async (request) => {
+  fastify.get('/orders', { preHandler: mesOrderGuards, schema: { tags: ['MES'] } }, async (request) => {
     const query = request.query as { status?: string }
     const data = await listWorkOrders(request.user.tenantId, query.status)
     return createSuccessResponse(data)
   })
 
-  fastify.post('/orders', { preHandler: [authenticate] }, async (request) => {
+  fastify.post('/orders', { preHandler: mesOrderGuards }, async (request) => {
     const body = request.body as WorkOrderCreateInput
     const now = new Date()
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '')
@@ -171,7 +183,7 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
     return createSuccessResponse(created)
   })
 
-  fastify.get('/orders/:id', { preHandler: [authenticate] }, async (request, reply) => {
+  fastify.get('/orders/:id', { preHandler: mesOrderGuards }, async (request, reply) => {
     const params = request.params as { id: string }
     const existing = await prisma.workOrder.findFirst({
       where: { id: params.id, tenantId: request.user.tenantId }
@@ -188,7 +200,7 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
     return createSuccessResponse(order)
   })
 
-  fastify.put('/orders/:id', { preHandler: [authenticate] }, async (request, reply) => {
+  fastify.put('/orders/:id', { preHandler: mesOrderGuards }, async (request, reply) => {
     const params = request.params as { id: string }
     const body = request.body as Partial<WorkOrderCreateInput>
     const existing = await prisma.workOrder.findFirst({ where: { id: params.id, tenantId: request.user.tenantId } })
@@ -209,7 +221,7 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
     return createSuccessResponse(updated)
   })
 
-  fastify.post('/orders/:id/release', { preHandler: [authenticate] }, async (request, reply) => {
+  fastify.post('/orders/:id/release', { preHandler: mesOrderGuards }, async (request, reply) => {
     const params = request.params as { id: string }
     const order = await prisma.workOrder.findFirst({
       where: { id: params.id, tenantId: request.user.tenantId }
@@ -221,7 +233,7 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
     return createSuccessResponse(updated)
   })
 
-  fastify.post('/orders/:id/start', { preHandler: [authenticate] }, async (request, reply) => {
+  fastify.post('/orders/:id/start', { preHandler: mesOrderGuards }, async (request, reply) => {
     const params = request.params as { id: string }
     const order = await prisma.workOrder.findFirst({ where: { id: params.id, tenantId: request.user.tenantId } })
     if (!order) return reply.status(404).send(createErrorResponse('Work order not found', 'WO_NOT_FOUND', 404))
@@ -233,9 +245,8 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
     return createSuccessResponse(updated)
   })
 
-  fastify.post('/orders/:id/complete', { preHandler: [authenticate] }, async (request, reply) => {
+  fastify.post('/orders/:id/complete', { preHandler: mesOrderGuards }, async (request, reply) => {
     const params = request.params as { id: string }
-    console.log('[MES complete] workOrderId:', params.id)
 
     try {
       const order = await prisma.workOrder.findFirst({
@@ -246,8 +257,6 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
       if (order.status !== 'IN_PROGRESS') {
         return reply.status(400).send(createErrorResponse('Invalid status', 'INVALID_STATUS', 400))
       }
-
-      console.log('[MES complete] consumptions:', JSON.stringify(order.consumptions))
 
       await prisma.$transaction(async (tx) => {
         for (const c of order.consumptions) {
@@ -349,7 +358,6 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
       return createSuccessResponse(completed)
     } catch (error) {
       const message = (error as Error).message
-      console.error('[MES complete] error:', error)
       if (message.includes('Недостатъчна наличност')) {
         return reply.status(400).send(createErrorResponse(message, 'INSUFFICIENT_STOCK', 400))
       }
@@ -360,7 +368,7 @@ const workOrdersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
     }
   })
 
-  fastify.post('/orders/:id/cancel', { preHandler: [authenticate] }, async (request, reply) => {
+  fastify.post('/orders/:id/cancel', { preHandler: mesOrderGuards }, async (request, reply) => {
     const params = request.params as { id: string }
     const order = await prisma.workOrder.findFirst({ where: { id: params.id, tenantId: request.user.tenantId } })
     if (!order) return reply.status(404).send(createErrorResponse('Work order not found', 'WO_NOT_FOUND', 404))
