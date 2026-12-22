@@ -43,6 +43,8 @@ export async function cleanupTenant(tenantId: string): Promise<void> {
     await prisma.location.deleteMany({ where: { warehouseId: { in: warehouseIds } } })
   }
   await prisma.warehouse.deleteMany({ where: { tenantId } })
+  await prisma.integrationSyncRun.deleteMany({ where: { tenantId } })
+  await prisma.integrationConnection.deleteMany({ where: { tenantId } })
   await prisma.product.deleteMany({ where: { tenantId } })
   await prisma.auditLog.deleteMany({ where: { tenantId } })
   await prisma.user.deleteMany({ where: { tenantId } })

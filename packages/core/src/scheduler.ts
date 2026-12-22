@@ -139,6 +139,27 @@ export class Scheduler {
     return this.execute(job, 'manual')
   }
 
+  async unregister(name: string): Promise<void> {
+    const job = this.jobs.get(name)
+    if (!job) {
+      return
+    }
+
+    job.cronJob?.stop()
+    job.cronJob = null
+
+    if (job.currentRun) {
+      await job.currentRun
+    }
+
+    this.jobs.delete(name)
+  }
+
+  async replace(input: RegisterJobInput): Promise<void> {
+    await this.unregister(input.name)
+    this.register(input)
+  }
+
   status(): JobStatus[] {
     return [...this.jobs.values()].map((job) => ({
       name: job.name,

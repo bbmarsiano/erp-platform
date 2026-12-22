@@ -191,6 +191,73 @@ describe('Scheduler', () => {
     scheduler = null
   })
 
+  it('unregisters a job and ignores an unknown name', async () => {
+    scheduler = new Scheduler(createLogger())
+    scheduler.register({
+      name: 'temp',
+      cron: '0 0 1 1 *',
+      handler: () => undefined
+    })
+
+    await scheduler.unregister('temp')
+    expect(scheduler.status().find((job) => job.name === 'temp')).toBeUndefined()
+    await expect(scheduler.unregister('missing')).resolves.toBeUndefined()
+  })
+
+  it('waits for a running job to finish before unregister completes', async () => {
+    scheduler = new Scheduler(createLogger())
+    const gate = deferred()
+    let finished = false
+
+    scheduler.register({
+      name: 'slow-unregister',
+      cron: '0 0 1 1 *',
+      handler: async () => {
+        await gate.promise
+        finished = true
+      }
+    })
+
+    const running = scheduler.runNow('slow-unregister')
+    const removing = scheduler.unregister('slow-unregister')
+    expect(finished).toBe(false)
+
+    gate.resolve()
+    await removing
+    await running
+    expect(finished).toBe(true)
+    expect(scheduler.status().find((job) => job.name === 'slow-unregister')).toBeUndefined()
+  })
+
+  it('replace() swaps the cron expression and handler of an existing job', async () => {
+    scheduler = new Scheduler(createLogger())
+    const first = vi.fn()
+    const second = vi.fn()
+
+    scheduler.register({
+      name: 'swap',
+      cron: '0 0 1 1 *',
+      handler: first
+    })
+
+    await scheduler.replace({
+      name: 'swap',
+      cron: '0 15 3 * * *',
+      handler: second
+    })
+
+    expect(scheduler.status()).toEqual([
+      expect.objectContaining({
+        name: 'swap',
+        cron: '0 15 3 * * *'
+      })
+    ])
+
+    await scheduler.runNow('swap')
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
   it('runs a registered job on a seconds-based cron expression', async () => {
     scheduler = new Scheduler(createLogger())
     const handler = vi.fn()

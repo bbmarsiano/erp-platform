@@ -1,6 +1,6 @@
 import { prisma } from '@dflow/db'
 import type { BillOfMaterials, BomItem, IntegrationConnection, IntegrationSyncRun, Product } from '@prisma/client'
-import { BarsyClient } from '../clients/barsy.client'
+import { createBarsyClient } from '../clients/barsy-client.factory'
 import {
   CATALOGUE_SYNC_KIND,
   DEFAULT_FULL_RECIPE_SWEEP_HOURS,
@@ -237,7 +237,7 @@ function defaultCreateClient(options: {
   username: string
   password: string
 }): BarsyCatalogueClient {
-  return new BarsyClient(options)
+  return createBarsyClient(options)
 }
 
 async function persistRun(
