@@ -1,9 +1,13 @@
 import { prisma } from '@dflow/db'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { syncBarsyCatalogueConnection } from '../src/services/catalogue-sync.service'
+import {
+  isCatalogueSyncSkipped,
+  syncBarsyCatalogueConnection
+} from '../src/services/catalogue-sync.service'
 import { cleanupStaleIntegrationSyncRuns } from '../src/services/stale-sync-runs.service'
 import { encryptSecret } from '../src/services/secret-encryption.service'
 import type { BarsyCatalogueClient, SyncChange } from '../src/types/catalogue-sync.types'
+import type { IntegrationSyncRun } from '@prisma/client'
 import { cleanupIntegrationsTenant } from './helpers/cleanup'
 
 const ENCRYPTION_KEY = 'b'.repeat(64)
@@ -59,6 +63,15 @@ class FakeBarsyClient implements BarsyCatalogueClient {
 
 function uniqueSuffix(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+function asCompletedRun(
+  result: Awaited<ReturnType<typeof syncBarsyCatalogueConnection>>
+): IntegrationSyncRun {
+  if (isCatalogueSyncSkipped(result)) {
+    throw new Error(`Expected a completed sync run, got skip for ${result.runningRunId}`)
+  }
+  return result
 }
 
 function pastryCatalog(): { articles: FakeArticle[]; recipes: Map<number, FakeRecipeLine[]> } {
@@ -174,7 +187,7 @@ describe('Barsy catalogue sync', () => {
   it('creates products and active recipe version 1.0 on the first run against an empty database', async () => {
     const { tenant, connection } = await setupConnection()
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
 
     expect(run.status).toBe('SUCCESS')
     expect(run.productsCreated).toBe(2)
@@ -226,7 +239,7 @@ describe('Barsy catalogue sync', () => {
     })
 
     fake.getCalls = []
-    const second = await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps())
+    const second = asCompletedRun(await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps()))
 
     expect(second.status).toBe('SUCCESS')
     expect(second.productsCreated).toBe(0)
@@ -261,7 +274,7 @@ describe('Barsy catalogue sync', () => {
       article.article_id === 1827 ? { ...article, last_update: '2026-12-02 10:00:00' } : article
     )
 
-    const run = await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps()))
     expect(run.status).toBe('SUCCESS')
     expect(run.recipeVersionsCreated).toBe(1)
     expect(run.recipesCreated).toBe(0)
@@ -311,7 +324,7 @@ describe('Barsy catalogue sync', () => {
       }
     })
 
-    const third = await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps())
+    const third = asCompletedRun(await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps()))
     expect(third.status).toBe('SUCCESS')
     expect(third.recipeVersionsCreated).toBe(0)
     expect(third.recipesCreated).toBe(0)
@@ -335,7 +348,7 @@ describe('Barsy catalogue sync', () => {
         : article
     )
 
-    const run = await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(await reloadConnection(connection.id), deps()))
     expect(run.status).toBe('SUCCESS')
     expect(run.productsUpdated).toBe(1)
 
@@ -397,7 +410,7 @@ describe('Barsy catalogue sync', () => {
       { article_id: 3001, part: 1, amount_type_name_short: 'бр' }
     ])
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('SUCCESS')
     expect(run.recipesCreated).toBe(0)
     expect(run.skippedCount).toBeGreaterThanOrEqual(1)
@@ -431,7 +444,7 @@ describe('Barsy catalogue sync', () => {
       }
     })
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('SUCCESS')
 
     const unchanged = await prisma.product.findUniqueOrThrow({ where: { id: local.id } })
@@ -469,7 +482,7 @@ describe('Barsy catalogue sync', () => {
       }))
     })
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('SUCCESS')
     expect(run.skippedCount).toBe(0)
 
@@ -486,7 +499,7 @@ describe('Barsy catalogue sync', () => {
 
   it('does not record a missing-products summary when every local product is present in Barsy', async () => {
     const { connection } = await setupConnection()
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('SUCCESS')
 
     const changes = run.changes as SyncChange[]
@@ -507,7 +520,7 @@ describe('Barsy catalogue sync', () => {
     }))
     fake.recipes = new Map()
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('SUCCESS')
     expect(run.productsCreated).toBe(501)
 
@@ -564,7 +577,7 @@ describe('Barsy catalogue sync', () => {
 
     fake.recipes.set(1827, [{ article_id: 2185, part: 0.04, amount_type_name_short: 'кг' }])
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('SUCCESS')
     expect(run.error).toBeNull()
     expect(run.recipeVersionsCreated).toBe(1)
@@ -598,7 +611,7 @@ describe('Barsy catalogue sync', () => {
     fake.recipes.set(1900, [{ article_id: 2185, part: 0.05, amount_type_name_short: 'кг' }])
     fake.failOnGetArticleId = 1900
 
-    const run = await syncBarsyCatalogueConnection(connection, deps())
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
     expect(run.status).toBe('FAILED')
     expect(run.error).toMatch(/Articles_get failed mid-sync/)
     expect(run.error).not.toContain(PASSWORD)
@@ -631,5 +644,22 @@ describe('Barsy catalogue sync', () => {
     expect(saved.status).toBe('FAILED')
     expect(saved.error).toMatch(/RUNNING/)
     expect(saved.finishedAt).not.toBeNull()
+  })
+
+  it('skips a second sync when a RUNNING row already exists and does not create another run', async () => {
+    const { tenant, connection } = await setupConnection()
+    const running = await prisma.integrationSyncRun.create({
+      data: {
+        connectionId: connection.id,
+        tenantId: tenant.id,
+        kind: 'catalogue',
+        status: 'RUNNING'
+      }
+    })
+
+    const result = await syncBarsyCatalogueConnection(connection, deps())
+    expect(result).toEqual({ skipped: true, runningRunId: running.id })
+    expect(await prisma.integrationSyncRun.count({ where: { connectionId: connection.id } })).toBe(1)
+    expect(await prisma.product.count({ where: { tenantId: tenant.id } })).toBe(0)
   })
 })

@@ -6,9 +6,12 @@ import {
   requireTenantModule
 } from '@dflow/core'
 import { prisma } from '@dflow/db'
+import type { IntegrationSyncRun } from '@prisma/client'
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
 import { createBarsyClient } from '../clients/barsy-client.factory'
 import { BarsyPermissionError } from '../errors/barsy.errors'
+import { isCatalogueSyncSkipped } from '../services/catalogue-sync.service'
+import type { CatalogueSyncSkipped } from '../types/catalogue-sync.types'
 import { decryptSecret, encryptSecret } from '../services/secret-encryption.service'
 import {
   connectionJobName,
@@ -144,8 +147,20 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
       return reply.status(404).send(createErrorResponse('Връзката не е намерена.', 'CONNECTION_NOT_FOUND', 404))
     }
 
+    const runCount = await prisma.integrationSyncRun.count({
+      where: { connectionId: existing.id, tenantId: request.user.tenantId }
+    })
+    if (runCount > 0) {
+      return reply.status(409).send(
+        createErrorResponse(
+          'Връзката има записани пускания. Журналът на синхронизациите е следа и не се заличава. Деактивирайте връзката вместо да я изтривате.',
+          'CONNECTION_HAS_RUNS',
+          409
+        )
+      )
+    }
+
     await unregisterConnectionJob(existing.id)
-    await prisma.integrationSyncRun.deleteMany({ where: { connectionId: existing.id, tenantId: request.user.tenantId } })
     await prisma.integrationConnection.delete({ where: { id: existing.id } })
     return createSuccessResponse({ id: existing.id })
   })
@@ -210,6 +225,21 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
     if (!result.ok) {
       const message = result.error instanceof Error ? result.error.message : String(result.error)
       return reply.status(502).send(createErrorResponse(message, 'SYNC_FAILED', 502))
+    }
+    if (
+      result.value &&
+      typeof result.value === 'object' &&
+      isCatalogueSyncSkipped(result.value as IntegrationSyncRun | CatalogueSyncSkipped)
+    ) {
+      return reply
+        .status(409)
+        .send(
+          createErrorResponse(
+            'Синхронизацията вече тече и новото пускане е пропуснато.',
+            'SYNC_SKIPPED',
+            409
+          )
+        )
     }
     return createSuccessResponse(result.value)
   })

@@ -38,6 +38,10 @@ export type RunNowResult =
   | { skipped: false; ok: true; value: unknown }
   | { skipped: false; ok: false; error: unknown }
 
+export type UnregisterJobOptions = {
+  wait?: boolean
+}
+
 type ScheduledJob = {
   name: string
   cron: string
@@ -60,9 +64,16 @@ type ScheduledJob = {
  * expects one running instance of the app. If several instances run at once,
  * each instance will execute every job. That is acceptable for a self-hosted
  * installation.
+ *
+ * Integrations catalogue sync adds a durable overlap guard in the database:
+ * a connection will not start a new IntegrationSyncRun while another run for
+ * the same connectionId is already RUNNING. Several app instances therefore
+ * will not launch two concurrent syncs for one connection. A narrow window
+ * remains between that check and the insert; it is known and accepted.
  */
 export class Scheduler {
   private readonly jobs = new Map<string, ScheduledJob>()
+  private readonly inflight = new Set<Promise<RunNowResult>>()
   private started = false
 
   constructor(private readonly logger: SchedulerLogger) {}
@@ -120,12 +131,8 @@ export class Scheduler {
       job.cronJob = null
     }
 
-    const running = [...this.jobs.values()]
-      .map((job) => job.currentRun)
-      .filter((run): run is Promise<RunNowResult> => run !== null)
-
-    if (running.length > 0) {
-      await Promise.all(running)
+    if (this.inflight.size > 0) {
+      await Promise.all([...this.inflight])
     }
 
     this.logger.info({ jobs: this.jobs.size }, 'Scheduler stopped')
@@ -139,7 +146,7 @@ export class Scheduler {
     return this.execute(job, 'manual')
   }
 
-  async unregister(name: string): Promise<void> {
+  async unregister(name: string, options?: UnregisterJobOptions): Promise<void> {
     const job = this.jobs.get(name)
     if (!job) {
       return
@@ -148,7 +155,7 @@ export class Scheduler {
     job.cronJob?.stop()
     job.cronJob = null
 
-    if (job.currentRun) {
+    if (options?.wait && job.currentRun) {
       await job.currentRun
     }
 
@@ -218,6 +225,10 @@ export class Scheduler {
     })()
 
     job.currentRun = run
+    this.inflight.add(run)
+    void run.finally(() => {
+      this.inflight.delete(run)
+    })
     return run
   }
 }

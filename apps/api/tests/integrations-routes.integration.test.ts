@@ -321,6 +321,47 @@ describe('Integrations routes', () => {
     expect(deleted.statusCode).toBe(200)
     expect(app.scheduler.status().some((job) => job.name === jobName)).toBe(false)
   })
+
+  it('refuses to delete a connection that already has sync runs', async () => {
+    const fixture = await createFixture()
+    const created = await createConnection(fixture.adminToken)
+    const connectionId = created.json().data.id as string
+    const run = await prisma.integrationSyncRun.create({
+      data: {
+        connectionId,
+        tenantId: fixture.tenantId,
+        kind: 'catalogue',
+        status: 'SUCCESS'
+      }
+    })
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/integrations/connections/${connectionId}`,
+      headers: authHeader(fixture.adminToken)
+    })
+
+    expect(deleted.statusCode).toBe(409)
+    expect(deleted.json().error).toMatch(/следа|деактивирайте/i)
+    expect(await prisma.integrationConnection.findUnique({ where: { id: connectionId } })).not.toBeNull()
+    expect(await prisma.integrationSyncRun.findUnique({ where: { id: run.id } })).not.toBeNull()
+  })
+
+  it('deletes a connection that has no sync runs', async () => {
+    const fixture = await createFixture()
+    const created = await createConnection(fixture.adminToken)
+    const connectionId = created.json().data.id as string
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/integrations/connections/${connectionId}`,
+      headers: authHeader(fixture.adminToken)
+    })
+
+    expect(deleted.statusCode).toBe(200)
+    expect(await prisma.integrationConnection.findUnique({ where: { id: connectionId } })).toBeNull()
+    expect(await prisma.integrationSyncRun.count({ where: { connectionId } })).toBe(0)
+  })
 })
 
 async function viWaitForRunning(app: FastifyInstance, connectionId: string): Promise<void> {

@@ -73,3 +73,8 @@ export type CatalogueSyncDeps = {
   createBarsyClient?: CreateBarsyCatalogueClient
   now?: () => Date
 }
+
+export type CatalogueSyncSkipped = {
+  skipped: true
+  runningRunId: string
+}

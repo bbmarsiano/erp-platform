@@ -12,6 +12,7 @@ import {
   type CatalogueSyncCursor,
   type CatalogueSyncDeps,
   type CatalogueSyncSettings,
+  type CatalogueSyncSkipped,
   type SyncChange
 } from '../types/catalogue-sync.types'
 import { decryptSecret } from './secret-encryption.service'
@@ -440,10 +441,16 @@ async function syncRecipeForProduct(
   })
 }
 
+export function isCatalogueSyncSkipped(
+  result: IntegrationSyncRun | CatalogueSyncSkipped
+): result is CatalogueSyncSkipped {
+  return 'skipped' in result && result.skipped === true
+}
+
 export async function syncBarsyCatalogueConnection(
   connection: IntegrationConnection,
   deps: CatalogueSyncDeps = {}
-): Promise<IntegrationSyncRun> {
+): Promise<IntegrationSyncRun | CatalogueSyncSkipped> {
   const now = deps.now ?? (() => new Date())
   const createClient = deps.createBarsyClient ?? defaultCreateClient
   const settings = parseSettings(connection.settings)
@@ -456,6 +463,14 @@ export async function syncBarsyCatalogueConnection(
     recipeVersionsCreated: 0,
     skippedCount: 0,
     changes: []
+  }
+
+  const running = await prisma.integrationSyncRun.findFirst({
+    where: { connectionId: connection.id, status: 'RUNNING' },
+    select: { id: true }
+  })
+  if (running) {
+    return { skipped: true, runningRunId: running.id }
   }
 
   const run = await prisma.integrationSyncRun.create({
@@ -571,13 +586,13 @@ export async function syncBarsyCatalogueConnection(
 
 export async function syncActiveBarsyCatalogues(
   deps: CatalogueSyncDeps = {}
-): Promise<IntegrationSyncRun[]> {
+): Promise<Array<IntegrationSyncRun | CatalogueSyncSkipped>> {
   const connections = await prisma.integrationConnection.findMany({
     where: { provider: 'barsy', isActive: true },
     orderBy: { createdAt: 'asc' }
   })
 
-  const runs: IntegrationSyncRun[] = []
+  const runs: Array<IntegrationSyncRun | CatalogueSyncSkipped> = []
   for (const connection of connections) {
     runs.push(await syncBarsyCatalogueConnection(connection, deps))
   }

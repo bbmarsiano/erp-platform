@@ -204,7 +204,31 @@ describe('Scheduler', () => {
     await expect(scheduler.unregister('missing')).resolves.toBeUndefined()
   })
 
-  it('waits for a running job to finish before unregister completes', async () => {
+  it('returns immediately from unregister by default while the current run finishes on its own', async () => {
+    scheduler = new Scheduler(createLogger())
+    const gate = deferred()
+    let finished = false
+
+    scheduler.register({
+      name: 'slow-unregister-default',
+      cron: '0 0 1 1 *',
+      handler: async () => {
+        await gate.promise
+        finished = true
+      }
+    })
+
+    const running = scheduler.runNow('slow-unregister-default')
+    await scheduler.unregister('slow-unregister-default')
+    expect(finished).toBe(false)
+    expect(scheduler.status().find((job) => job.name === 'slow-unregister-default')).toBeUndefined()
+
+    gate.resolve()
+    await running
+    expect(finished).toBe(true)
+  })
+
+  it('waits for a running job to finish when unregister is called with wait: true', async () => {
     scheduler = new Scheduler(createLogger())
     const gate = deferred()
     let finished = false
@@ -219,7 +243,7 @@ describe('Scheduler', () => {
     })
 
     const running = scheduler.runNow('slow-unregister')
-    const removing = scheduler.unregister('slow-unregister')
+    const removing = scheduler.unregister('slow-unregister', { wait: true })
     expect(finished).toBe(false)
 
     gate.resolve()
@@ -227,6 +251,40 @@ describe('Scheduler', () => {
     await running
     expect(finished).toBe(true)
     expect(scheduler.status().find((job) => job.name === 'slow-unregister')).toBeUndefined()
+  })
+
+  it('returns quickly from replace while a job is still running', async () => {
+    scheduler = new Scheduler(createLogger())
+    const gate = deferred()
+    let finished = false
+
+    scheduler.register({
+      name: 'slow-replace',
+      cron: '0 0 1 1 *',
+      handler: async () => {
+        await gate.promise
+        finished = true
+      }
+    })
+
+    const running = scheduler.runNow('slow-replace')
+    await scheduler.replace({
+      name: 'slow-replace',
+      cron: '0 15 3 * * *',
+      handler: () => undefined
+    })
+
+    expect(finished).toBe(false)
+    expect(scheduler.status()).toEqual([
+      expect.objectContaining({
+        name: 'slow-replace',
+        cron: '0 15 3 * * *'
+      })
+    ])
+
+    gate.resolve()
+    await running
+    expect(finished).toBe(true)
   })
 
   it('replace() swaps the cron expression and handler of an existing job', async () => {
