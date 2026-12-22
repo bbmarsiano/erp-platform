@@ -42,6 +42,8 @@ type SkipRecord = {
   reason: string
 }
 
+type ConflictReason = 'active-mismatch' | 'inactive-versions'
+
 type ResolvedBomItem = {
   componentId: string
   quantity: number
@@ -56,6 +58,7 @@ type PlannedRecipe = {
 type ConflictingProduct = {
   code: string
   name: string
+  reason: ConflictReason
 }
 
 function requiredEnv(name: string): string {
@@ -146,12 +149,34 @@ function compositionsMatch(
   return true
 }
 
+function formatConflictProducts(products: ConflictingProduct[]): string {
+  return products.map((product) => `${product.code} (${product.name})`).join(', ')
+}
+
 function recipeConflictError(products: ConflictingProduct[]): Error {
-  const listed = products.map((product) => `${product.code} (${product.name})`).join(', ')
-  return new Error(
-    `Съществуващи активни рецептури се различават от импорта за: ${listed}. ` +
-      'Промени по съществуващи рецептури се правят през POST /api/mes/bom/:id/clone и /activate, не през seed.'
+  const activeMismatch = products.filter((product) => product.reason === 'active-mismatch')
+  const inactiveVersions = products.filter((product) => product.reason === 'inactive-versions')
+  const sections: string[] = ['Конфликт при рецептури.']
+
+  if (activeMismatch.length > 0) {
+    sections.push(
+      `Съществуващи активни рецептури се различават от импорта за: ${formatConflictProducts(activeMismatch)}. ` +
+        'Промени по съществуващи рецептури се правят през POST /api/mes/bom/:id/clone и /activate, не през seed.'
+    )
+  }
+
+  if (inactiveVersions.length > 0) {
+    sections.push(
+      `Продукти с деактивирани версии и без активна рецептура: ${formatConflictProducts(inactiveVersions)}. ` +
+        'Продуктът има деактивирани версии и рецептурата му се управлява през API-то, не през seed.'
+    )
+  }
+
+  sections.push(
+    'Продуктите вече са записани. Повторното пускане след коригиране на рецептурите е безопасно.'
   )
+
+  return new Error(sections.join(' '))
 }
 
 export async function seedMrdino() {
@@ -281,6 +306,7 @@ export async function seedMrdino() {
 
   const skipped: SkipRecord[] = []
   const planned: PlannedRecipe[] = []
+  let recipesSkippedNoComponents = 0
 
   for (const bom of catalog.boms) {
     const productCode = String(bom.product_barsy_id)
@@ -319,11 +345,16 @@ export async function seedMrdino() {
     planned.push({ product, items })
   }
 
-  const activeBoms = await prisma.billOfMaterials.findMany({
-    where: { tenantId: tenant.id, isActive: true },
+  const existingBoms = await prisma.billOfMaterials.findMany({
+    where: { tenantId: tenant.id },
     include: { items: true }
   })
-  const activeBomByProductId = new Map(activeBoms.map((bom) => [bom.productId, bom]))
+  const bomsByProductId = new Map<string, typeof existingBoms>()
+  for (const bom of existingBoms) {
+    const list = bomsByProductId.get(bom.productId) ?? []
+    list.push(bom)
+    bomsByProductId.set(bom.productId, list)
+  }
 
   const toCreate: PlannedRecipe[] = []
   let recipesUnchanged = 0
@@ -331,17 +362,44 @@ export async function seedMrdino() {
   const conflicts: ConflictingProduct[] = []
 
   for (const recipe of planned) {
-    const active = activeBomByProductId.get(recipe.product.id)
-    if (!active) {
+    const productBoms = bomsByProductId.get(recipe.product.id) ?? []
+    const active = productBoms.find((bom) => bom.isActive)
+
+    if (recipe.items.length === 0 && productBoms.length === 0) {
+      skipped.push({
+        productCode: recipe.product.code,
+        componentCode: '',
+        reason: 'recipe has no resolvable components'
+      })
+      recipesSkippedNoComponents += 1
+      continue
+    }
+
+    if (productBoms.length === 0) {
       toCreate.push(recipe)
       continue
     }
+
+    if (!active) {
+      conflicts.push({
+        code: recipe.product.code,
+        name: recipe.product.name,
+        reason: 'inactive-versions'
+      })
+      continue
+    }
+
     if (compositionsMatch(active.items, recipe.items)) {
       recipesUnchanged += 1
       unchangedRows += recipe.items.length
       continue
     }
-    conflicts.push({ code: recipe.product.code, name: recipe.product.name })
+
+    conflicts.push({
+      code: recipe.product.code,
+      name: recipe.product.name,
+      reason: 'active-mismatch'
+    })
   }
 
   if (conflicts.length > 0) {
@@ -380,10 +438,15 @@ export async function seedMrdino() {
   console.log(`  Рецепти: ${recipes}`)
   console.log(`  Рецепти създадени: ${recipesCreated}`)
   console.log(`  Рецепти непроменени: ${recipesUnchanged}`)
+  console.log(`  Рецепти пропуснати (без компоненти): ${recipesSkippedNoComponents}`)
   console.log(`  Редове: ${bomRows}`)
   console.log(`  Пропуснати редове: ${skipped.length}`)
   for (const row of skipped) {
-    console.log(`    - продукт ${row.productCode}, компонент ${row.componentCode}: ${row.reason}`)
+    if (row.reason === 'recipe has no resolvable components') {
+      console.log(`    - продукт ${row.productCode}: ${row.reason}`)
+    } else {
+      console.log(`    - продукт ${row.productCode}, компонент ${row.componentCode}: ${row.reason}`)
+    }
   }
 
   return {
@@ -393,6 +456,7 @@ export async function seedMrdino() {
     recipes,
     recipesCreated,
     recipesUnchanged,
+    recipesSkippedNoComponents,
     bomRows,
     skipped
   }

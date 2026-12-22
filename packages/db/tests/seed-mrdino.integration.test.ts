@@ -236,6 +236,8 @@ describe('Mr. Dino catalogue seed', () => {
     expect(output).toMatch(/ТИРАМИСУ ПЛАСТИКА/)
     expect(output).toMatch(/POST \/api\/mes\/bom\/:id\/clone/)
     expect(output).toMatch(/\/activate/)
+    expect(output).toMatch(/Продуктите вече са записани/)
+    expect(output).toMatch(/Повторното пускане след коригиране на рецептурите е безопасно/)
 
     const after = await loadFinishedRecipe()
     expect(after.boms).toHaveLength(1)
@@ -325,6 +327,86 @@ describe('Mr. Dino catalogue seed', () => {
     }
 
     await cleanupTenant(otherTenant.id)
+  })
+
+  it('aborts when a product has only inactive BOM versions and does not create version 1.0', async () => {
+    const importPath = writeCatalog(sampleCatalog)
+    runSeed(importPath)
+
+    const before = await loadFinishedRecipe()
+    expect(before.boms).toHaveLength(1)
+    await prisma.billOfMaterials.update({
+      where: { id: before.boms[0]!.id },
+      data: { isActive: false }
+    })
+
+    const result = runSeedProcess(importPath)
+    expect(result.status).not.toBe(0)
+    const output = `${result.stdout}\n${result.stderr}`
+    expect(output).toMatch(/1827/)
+    expect(output).toMatch(/ТИРАМИСУ ПЛАСТИКА/)
+    expect(output).toMatch(/деактивирани версии/)
+    expect(output).toMatch(/управлява през API-то, не през seed/)
+    expect(output).not.toMatch(/P2002/)
+
+    const after = await loadFinishedRecipe()
+    expect(after.boms).toHaveLength(1)
+    expect(after.boms[0]?.id).toBe(before.boms[0]!.id)
+    expect(after.boms[0]?.version).toBe('1.0')
+    expect(after.boms[0]?.isActive).toBe(false)
+  })
+
+  it('skips a recipe whose components cannot be resolved and does not create a BOM', async () => {
+    const catalog = {
+      products: [
+        {
+          barsy_article_id: 3001,
+          name: 'ПРАЗНА РЕЦЕПТА',
+          unit: 'бр',
+          price: 1.5,
+          stream: 'СЛАДКАРСКИ ЦЕХ',
+          composite: true
+        }
+      ],
+      boms: [
+        {
+          product_barsy_id: 3001,
+          items: [
+            { component_barsy_id: 9998, quantity: 1, unit: 'кг' },
+            { component_barsy_id: 9997, quantity: 2, unit: 'бр' }
+          ]
+        }
+      ]
+    }
+
+    const output = runSeed(writeCatalog(catalog))
+    expect(output).toMatch(/Рецепти пропуснати \(без компоненти\): 1/)
+    expect(output).toMatch(/recipe has no resolvable components/)
+    expect(output).toMatch(/component 9998 not found/)
+    expect(output).toMatch(/component 9997 not found/)
+
+    const tenant = await prisma.tenant.findUniqueOrThrow({ where: { slug: 'mrdino' } })
+    const product = await prisma.product.findUniqueOrThrow({
+      where: { tenantId_code: { tenantId: tenant.id, code: '3001' } }
+    })
+    const boms = await prisma.billOfMaterials.findMany({
+      where: { tenantId: tenant.id, productId: product.id }
+    })
+    expect(boms).toHaveLength(0)
+  })
+
+  it('includes the already-written products sentence when aborting on a recipe conflict', async () => {
+    const importPath = writeCatalog(sampleCatalog)
+    runSeed(importPath)
+
+    const changedCatalog = structuredClone(sampleCatalog)
+    changedCatalog.boms[0]!.items[0]!.quantity = 0.08
+    const result = runSeedProcess(writeCatalog(changedCatalog))
+
+    expect(result.status).not.toBe(0)
+    const output = `${result.stdout}\n${result.stderr}`
+    expect(output).toMatch(/Продуктите вече са записани/)
+    expect(output).toMatch(/Повторното пускане след коригиране на рецептурите е безопасно/)
   })
 
   it('refuses cleanup when DATABASE_URL does not point at a *_test database', async () => {
