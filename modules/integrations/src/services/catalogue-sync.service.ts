@@ -5,6 +5,8 @@ import {
   CATALOGUE_SYNC_KIND,
   DEFAULT_FULL_RECIPE_SWEEP_HOURS,
   DEFAULT_SYNC_STREAMS,
+  MAX_SYNC_CHANGES,
+  MISSING_PRODUCTS_SAMPLE_LIMIT,
   QUANTITY_TOLERANCE,
   type BarsyCatalogueClient,
   type CatalogueSyncCursor,
@@ -132,8 +134,22 @@ function newestBom(boms: BomWithItems[]): BomWithItems | null {
 }
 
 function nextVersion(boms: BomWithItems[]): string {
-  const maxPrefix = boms.reduce((max, bom) => Math.max(max, versionPrefix(bom.version)), 0)
-  return `${maxPrefix + 1}.0`
+  const existing = new Set(boms.map((bom) => bom.version))
+  let candidate = boms.reduce((max, bom) => Math.max(max, versionPrefix(bom.version)), 0) + 1
+  while (existing.has(`${candidate}.0`)) {
+    candidate += 1
+  }
+  return `${candidate}.0`
+}
+
+function truncateChanges(changes: SyncChange[]): SyncChange[] {
+  if (changes.length <= MAX_SYNC_CHANGES) {
+    return changes
+  }
+  return [
+    ...changes.slice(0, MAX_SYNC_CHANGES),
+    { type: 'changes_truncated', omitted: changes.length - MAX_SYNC_CHANGES }
+  ]
 }
 
 function compositionsMatch(existing: BomItem[], incoming: ResolvedRecipeItem[]): boolean {
@@ -240,7 +256,7 @@ async function persistRun(
       recipesCreated: state.recipesCreated,
       recipeVersionsCreated: state.recipeVersionsCreated,
       skippedCount: state.skippedCount,
-      changes: state.changes,
+      changes: truncateChanges(state.changes),
       error: error ?? null
     }
   })
@@ -520,17 +536,16 @@ export async function syncBarsyCatalogueConnection(
       await syncRecipeForProduct(connection.tenantId, product, resolved.items, state)
     }
 
-    for (const product of productsByCode.values()) {
-      if (!barsyCodes.has(product.code)) {
-        state.skippedCount += 1
-        state.changes.push({
-          type: 'product_missing_in_barsy',
-          code: product.code,
-          name: product.name,
-          reason:
-            'Продуктът липсва в отговора на Barsy и е оставен непроменен, защото може да има наличност и движения.'
-        })
-      }
+    const missingCodes = [...productsByCode.values()]
+      .filter((product) => !barsyCodes.has(product.code))
+      .map((product) => product.code)
+      .sort()
+    if (missingCodes.length > 0) {
+      state.changes.push({
+        type: 'products_missing_in_barsy',
+        count: missingCodes.length,
+        sample: missingCodes.slice(0, MISSING_PRODUCTS_SAMPLE_LIMIT)
+      })
     }
 
     const finishedAt = now()

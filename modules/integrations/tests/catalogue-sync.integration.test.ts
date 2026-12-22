@@ -443,15 +443,144 @@ describe('Barsy catalogue sync', () => {
     })
 
     const changes = run.changes as SyncChange[]
+    expect(run.skippedCount).toBe(0)
     expect(changes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          type: 'product_missing_in_barsy',
-          code: 'LOCAL-1',
-          name: 'Ръчен продукт'
+          type: 'products_missing_in_barsy',
+          count: 1,
+          sample: ['LOCAL-1']
         })
       ])
     )
+    expect(changes.filter((change) => change.type === 'products_missing_in_barsy')).toHaveLength(1)
+  })
+
+  it('records one summary when twenty local products are missing from Barsy and does not bump skippedCount', async () => {
+    const { tenant, connection } = await setupConnection()
+    const localCodes = Array.from({ length: 20 }, (_, index) => `LOCAL-${String(index + 1).padStart(2, '0')}`)
+    await prisma.product.createMany({
+      data: localCodes.map((code) => ({
+        tenantId: tenant.id,
+        code,
+        name: `Местен ${code}`,
+        unit: 'бр.',
+        isActive: true
+      }))
+    })
+
+    const run = await syncBarsyCatalogueConnection(connection, deps())
+    expect(run.status).toBe('SUCCESS')
+    expect(run.skippedCount).toBe(0)
+
+    const changes = run.changes as SyncChange[]
+    const missing = changes.filter((change) => change.type === 'products_missing_in_barsy')
+    expect(missing).toHaveLength(1)
+    expect(missing[0]).toMatchObject({
+      type: 'products_missing_in_barsy',
+      count: 20
+    })
+    expect(missing[0] && 'sample' in missing[0] ? missing[0].sample : []).toHaveLength(20)
+    expect(missing[0] && 'sample' in missing[0] ? missing[0].sample : []).toEqual(localCodes)
+  })
+
+  it('does not record a missing-products summary when every local product is present in Barsy', async () => {
+    const { connection } = await setupConnection()
+    const run = await syncBarsyCatalogueConnection(connection, deps())
+    expect(run.status).toBe('SUCCESS')
+
+    const changes = run.changes as SyncChange[]
+    expect(changes.some((change) => change.type === 'products_missing_in_barsy')).toBe(false)
+  })
+
+  it('stores at most 500 change records plus a truncation marker while counters keep the full totals', async () => {
+    const { connection } = await setupConnection()
+    fake.articles = Array.from({ length: 501 }, (_, index) => ({
+      article_id: 4000 + index,
+      article_name: `АРТИКУЛ ${index + 1}`,
+      current_price: 1,
+      amount_type_name_short: 'бр',
+      stream_name: PASTRY_STREAM,
+      composite: 0,
+      last_update: '2026-12-01 10:00:00',
+      code: null
+    }))
+    fake.recipes = new Map()
+
+    const run = await syncBarsyCatalogueConnection(connection, deps())
+    expect(run.status).toBe('SUCCESS')
+    expect(run.productsCreated).toBe(501)
+
+    const changes = run.changes as SyncChange[]
+    expect(changes).toHaveLength(501)
+    expect(changes.slice(0, 500).every((change) => change.type === 'product_created')).toBe(true)
+    expect(changes[500]).toEqual({ type: 'changes_truncated', omitted: 1 })
+  })
+
+  it('assigns a free recipe version when the product already has 1.0 and a non-numeric version', async () => {
+    const { tenant, connection } = await setupConnection()
+    const finished = await prisma.product.create({
+      data: {
+        tenantId: tenant.id,
+        code: '1827',
+        name: 'ТИРАМИСУ',
+        unit: 'бр.',
+        price: 2.58,
+        category: PASTRY_STREAM
+      }
+    })
+    const component = await prisma.product.create({
+      data: {
+        tenantId: tenant.id,
+        code: '2185',
+        name: 'МАСКАРПОНЕ',
+        unit: 'кг',
+        price: 12.4,
+        category: PASTRY_STREAM
+      }
+    })
+    await prisma.billOfMaterials.create({
+      data: {
+        tenantId: tenant.id,
+        productId: finished.id,
+        version: '1.0',
+        isActive: true,
+        items: {
+          create: [{ componentId: component.id, quantity: 0.02, unit: 'кг' }]
+        }
+      }
+    })
+    await prisma.billOfMaterials.create({
+      data: {
+        tenantId: tenant.id,
+        productId: finished.id,
+        version: 'чернова',
+        isActive: false,
+        items: {
+          create: [{ componentId: component.id, quantity: 0.01, unit: 'кг' }]
+        }
+      }
+    })
+
+    fake.recipes.set(1827, [{ article_id: 2185, part: 0.04, amount_type_name_short: 'кг' }])
+
+    const run = await syncBarsyCatalogueConnection(connection, deps())
+    expect(run.status).toBe('SUCCESS')
+    expect(run.error).toBeNull()
+    expect(run.recipeVersionsCreated).toBe(1)
+
+    const versions = await prisma.billOfMaterials.findMany({
+      where: { tenantId: tenant.id, productId: finished.id },
+      orderBy: { createdAt: 'asc' }
+    })
+    const versionNames = versions.map((bom) => bom.version)
+    expect(versionNames).toContain('1.0')
+    expect(versionNames).toContain('чернова')
+    expect(versionNames).toHaveLength(3)
+    const created = versions.find((bom) => bom.version !== '1.0' && bom.version !== 'чернова')
+    expect(created?.isActive).toBe(false)
+    expect(created?.version).toMatch(/^\d+\.0$/)
+    expect(versions.find((bom) => bom.version === '1.0')?.isActive).toBe(true)
   })
 
   it('marks the run FAILED on a mid-sync Barsy error, keeps written products, and does not advance the cursor', async () => {

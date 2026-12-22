@@ -2,6 +2,8 @@ export const DEFAULT_SYNC_STREAMS = ['СЛАДКАРСКИ ЦЕХ']
 export const DEFAULT_FULL_RECIPE_SWEEP_HOURS = 24
 export const CATALOGUE_SYNC_KIND = 'catalogue'
 export const QUANTITY_TOLERANCE = 1e-9
+export const MAX_SYNC_CHANGES = 500
+export const MISSING_PRODUCTS_SAMPLE_LIMIT = 20
 
 export type BarsyCatalogueClient = {
   listArticles(extraProperties?: Record<string, unknown>): Promise<unknown[]>
@@ -58,10 +60,13 @@ export type SyncChange =
       reason: string
     }
   | {
-      type: 'product_missing_in_barsy'
-      code: string
-      name: string
-      reason: string
+      type: 'products_missing_in_barsy'
+      count: number
+      sample: string[]
+    }
+  | {
+      type: 'changes_truncated'
+      omitted: number
     }
 
 export type CatalogueSyncDeps = {
