@@ -1,0 +1,222 @@
+import {
+  BarsyHttpError,
+  BarsyNetworkError,
+  BarsyPermissionError
+} from '../errors/barsy.errors'
+
+const DEFAULT_TIMEOUT_MS = 15_000
+
+export type BarsyFetch = typeof fetch
+
+export type BarsyClientOptions = {
+  baseUrl: string
+  bid: string
+  username: string
+  password: string
+  fetchFn?: BarsyFetch
+  timeoutMs?: number
+}
+
+export type BarsyArticle = {
+  article_id?: number | string
+  id?: number | string
+  code?: string
+  barcode?: string
+  last_update?: string
+  recipe?: unknown
+  [key: string]: unknown
+}
+
+function stripTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, '')
+}
+
+function redactSecrets(text: string, username: string, password: string): string {
+  let redacted = text
+  if (username) {
+    redacted = redacted.split(username).join('[redacted]')
+  }
+  if (password) {
+    redacted = redacted.split(password).join('[redacted]')
+  }
+  redacted = redacted.replace(/Authorization:\s*Basic\s+[A-Za-z0-9+/=]+/gi, 'Authorization: [redacted]')
+  redacted = redacted.replace(/Basic\s+[A-Za-z0-9+/=]+/gi, 'Basic [redacted]')
+  return redacted
+}
+
+function readErrorText(payload: unknown, fallback: string): string {
+  if (typeof payload === 'string' && payload.trim()) {
+    return payload.trim()
+  }
+  if (payload && typeof payload === 'object') {
+    const record = payload as Record<string, unknown>
+    for (const key of ['message', 'error', 'msg', 'description']) {
+      const value = record[key]
+      if (typeof value === 'string' && value.trim()) {
+        return value.trim()
+      }
+    }
+    try {
+      return JSON.stringify(payload)
+    } catch {
+      return fallback
+    }
+  }
+  return fallback
+}
+
+export class BarsyClient {
+  private readonly baseUrl: string
+  private readonly bid: string
+  private readonly username: string
+  private readonly password: string
+  private readonly fetchFn: BarsyFetch
+  private readonly timeoutMs: number
+
+  constructor(options: BarsyClientOptions) {
+    this.baseUrl = stripTrailingSlash(options.baseUrl)
+    this.bid = options.bid
+    this.username = options.username
+    this.password = options.password
+    this.fetchFn = options.fetchFn ?? fetch
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  }
+
+  async ping(): Promise<true> {
+    const payload = await this.request('Misc_ping', {})
+    if (payload === 1 || payload === '1') {
+      return true
+    }
+    throw new BarsyHttpError('Misc_ping', 200, 'неочакван отговор от Misc_ping')
+  }
+
+  async listArticles(): Promise<BarsyArticle[]> {
+    const payload = await this.request('Articles_getlist', {})
+    if (Array.isArray(payload)) {
+      return payload as BarsyArticle[]
+    }
+    if (payload && typeof payload === 'object') {
+      const record = payload as Record<string, unknown>
+      for (const key of ['articles', 'data', 'items', 'list']) {
+        if (Array.isArray(record[key])) {
+          return record[key] as BarsyArticle[]
+        }
+      }
+    }
+    throw new BarsyHttpError('Articles_getlist', 200, 'неочакван отговор от Articles_getlist')
+  }
+
+  async getArticle(id: number | string): Promise<BarsyArticle> {
+    const payload = await this.request('Articles_get', {
+      article_id: id,
+      extra_properties: { common: 'all', recipe: 1 }
+    })
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      return payload as BarsyArticle
+    }
+    throw new BarsyHttpError('Articles_get', 200, 'неочакван отговор от Articles_get')
+  }
+
+  buildUrl(method: string): string {
+    const bid = encodeURIComponent(this.bid)
+    return `${this.baseUrl}/endpoints/json/${method}?bid=${bid}`
+  }
+
+  private authorizationHeader(): string {
+    return `Basic ${Buffer.from(`${this.username}:${this.password}`, 'utf8').toString('base64')}`
+  }
+
+  private async request(method: string, body: Record<string, unknown>): Promise<unknown> {
+    try {
+      return await this.requestOnce(method, body)
+    } catch (error) {
+      if (error instanceof BarsyPermissionError || error instanceof BarsyHttpError) {
+        throw error
+      }
+      try {
+        return await this.requestOnce(method, body)
+      } catch (retryError) {
+        throw this.toSafeError(method, retryError)
+      }
+    }
+  }
+
+  private async requestOnce(method: string, body: Record<string, unknown>): Promise<unknown> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
+
+    try {
+      const response = await this.fetchFn(this.buildUrl(method), {
+        method: 'POST',
+        headers: {
+          Authorization: this.authorizationHeader(),
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      })
+
+      const rawText = await response.text()
+      const payload = this.parseBody(rawText)
+
+      if (response.status === 501) {
+        const rights = redactSecrets(
+          readErrorText(payload, rawText || 'липсват права'),
+          this.username,
+          this.password
+        )
+        throw new BarsyPermissionError(method, rights)
+      }
+
+      if (!response.ok) {
+        const message = redactSecrets(
+          readErrorText(payload, rawText || response.statusText),
+          this.username,
+          this.password
+        )
+        throw new BarsyHttpError(method, response.status, message)
+      }
+
+      return payload
+    } catch (error) {
+      if (
+        error instanceof BarsyPermissionError ||
+        error instanceof BarsyHttpError ||
+        error instanceof BarsyNetworkError
+      ) {
+        throw error
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private parseBody(rawText: string): unknown {
+    const trimmed = rawText.trim()
+    if (!trimmed) {
+      return null
+    }
+    try {
+      return JSON.parse(trimmed) as unknown
+    } catch {
+      return trimmed
+    }
+  }
+
+  private toSafeError(method: string, error: unknown): Error {
+    if (
+      error instanceof BarsyPermissionError ||
+      error instanceof BarsyHttpError ||
+      error instanceof BarsyNetworkError
+    ) {
+      return error
+    }
+    const raw = error instanceof Error ? error.message : String(error)
+    return new BarsyNetworkError(
+      method,
+      redactSecrets(raw, this.username, this.password)
+    )
+  }
+}

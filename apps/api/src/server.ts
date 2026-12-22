@@ -28,7 +28,8 @@ const ALL_MODULE_FEATURES = [
   'module:mes',
   'module:pos',
   'module:backup',
-  'module:finance'
+  'module:finance',
+  'module:integrations'
 ]
 
 const buildServer = async (): Promise<FastifyInstance> => {

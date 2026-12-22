@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-MODULES=(wms scm mes pos backup finance)
+MODULES=(wms scm mes pos backup finance integrations)
 
 echo "🔨 Building modules..."
 for module in "${MODULES[@]}"; do

@@ -14,7 +14,8 @@ const MODULE_FEATURE_MAP: Record<string, string> = {
   mes: 'module:mes',
   pos: 'module:pos',
   backup: 'module:backup',
-  finance: 'module:finance'
+  finance: 'module:finance',
+  integrations: 'module:integrations'
 }
 
 const globalForModules = globalThis as typeof globalThis & {

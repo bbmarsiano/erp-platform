@@ -15,7 +15,8 @@ export default defineConfig({
       'modules/mes/vitest.config.ts',
       'modules/pos/vitest.config.ts',
       'modules/backup/vitest.config.ts',
-      'modules/finance/vitest.config.ts'
+      'modules/finance/vitest.config.ts',
+      'modules/integrations/vitest.config.ts'
     ]
   }
 })
