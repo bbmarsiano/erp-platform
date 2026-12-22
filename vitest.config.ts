@@ -8,6 +8,7 @@ export default defineConfig({
     fileParallelism: false,
     projects: [
       'apps/api/vitest.config.ts',
+      'packages/core/vitest.config.ts',
       'packages/db/vitest.config.ts',
       'modules/wms/vitest.config.ts',
       'modules/scm/vitest.config.ts',

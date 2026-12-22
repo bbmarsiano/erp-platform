@@ -18,6 +18,7 @@ import apiKeysRoute from './routes/api-keys.route'
 import exportRoute from './routes/export.route'
 import { validateLicense } from './services/license.service'
 import { prisma } from '@dflow/db'
+import { Scheduler } from '@dflow/core'
 
 dotenv.config({ path: '../../.env' })
 
@@ -70,6 +71,15 @@ const buildServer = async (): Promise<FastifyInstance> => {
   app.decorate('loadedModules', [] as string[])
   app.decorate('skippedModules', [] as string[])
   app.decorate('licensedFeatures', allowedFeatures)
+
+  const scheduler = new Scheduler(app.log)
+  app.decorate('scheduler', scheduler)
+  app.addHook('onReady', async () => {
+    scheduler.start()
+  })
+  app.addHook('onClose', async () => {
+    await scheduler.stop()
+  })
 
   await app.register(sensible)
   await app.register(corsPlugin)

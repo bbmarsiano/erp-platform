@@ -208,6 +208,9 @@ importers:
       '@dflow/db':
         specifier: workspace:*
         version: link:../db
+      croner:
+        specifier: ^11.2.0
+        version: 11.2.0
       fastify:
         specifier: ^4.28.1
         version: 4.29.1
@@ -1614,6 +1617,10 @@ packages:
     resolution: {integrity: sha512-ROmzCKrTnOwybPcJApAA6WBWij23HVfGVNKqqrZpuyZOHqK2CwHSvpGuyt/UNNvaIjEd8X5IFGp4Mh+Ie1IHJQ==}
     engines: {node: '>=0.8'}
     hasBin: true
+
+  croner@11.2.0:
+    resolution: {integrity: sha512-+Aq6/3KuXdJLKVS7sjykUMyqgfIOogCJwcaqhB/6QU/toTrOnEWNhr5EPblhms5Wx+rlOr63N9m7al6lQR0NrQ==}
+    engines: {node: '>=18.0'}
 
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
@@ -4205,6 +4212,8 @@ snapshots:
   cookie@0.7.2: {}
 
   crc-32@1.2.2: {}
+
+  croner@11.2.0: {}
 
   cross-spawn@7.0.6:
     dependencies:
