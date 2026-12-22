@@ -1,6 +1,26 @@
 import { prisma } from '@dflow/db'
 
+function databaseNameFromUrl(databaseUrl: string): string {
+  const parsed = new URL(databaseUrl)
+  return decodeURIComponent(parsed.pathname.replace(/^\//, ''))
+}
+
+export function assertTestDatabase(databaseUrl = process.env.DATABASE_URL): void {
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL is required for tenant cleanup')
+  }
+
+  const databaseName = databaseNameFromUrl(databaseUrl)
+  if (!databaseName.endsWith('_test')) {
+    throw new Error(
+      `Refusing to cleanup database "${databaseName}": name must end with _test`
+    )
+  }
+}
+
 export async function cleanupTenant(tenantId: string): Promise<void> {
+  assertTestDatabase()
+
   const workOrders = await prisma.workOrder.findMany({
     where: { tenantId },
     select: { id: true }
@@ -39,8 +59,9 @@ export async function cleanupTenant(tenantId: string): Promise<void> {
   await prisma.tenant.deleteMany({ where: { id: tenantId } })
 }
 
-export async function cleanupMrdinoTenant(): Promise<void> {
-  const tenant = await prisma.tenant.findUnique({ where: { slug: 'mrdino' } })
+export async function cleanupTenantBySlug(slug: string): Promise<void> {
+  assertTestDatabase()
+  const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (tenant) {
     await cleanupTenant(tenant.id)
   }

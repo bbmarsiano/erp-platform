@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient, type Product } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 
 const prisma = new PrismaClient()
@@ -8,6 +8,8 @@ const TENANT_NAME = 'МИСТЪР ДИНО И КО ООД'
 const TENANT_SLUG = 'mrdino'
 const ENABLED_MODULES = ['wms', 'scm', 'mes', 'backup']
 const LICENSE_FEATURES = ['module:wms', 'module:scm', 'module:mes', 'module:backup']
+const LICENSE_EXPIRES_AT = new Date('2099-12-31')
+const QUANTITY_TOLERANCE = 1e-9
 
 type ImportProduct = {
   barsy_article_id: number | string
@@ -40,12 +42,37 @@ type SkipRecord = {
   reason: string
 }
 
+type ResolvedBomItem = {
+  componentId: string
+  quantity: number
+  unit: string
+}
+
+type PlannedRecipe = {
+  product: Product
+  items: ResolvedBomItem[]
+}
+
+type ConflictingProduct = {
+  code: string
+  name: string
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name]?.trim()
   if (!value) {
     throw new Error(`${name} is required`)
   }
   return value
+}
+
+function optionalEnv(name: string): string | undefined {
+  const value = process.env[name]?.trim()
+  return value || undefined
+}
+
+function normalizeUnit(unit: string): string {
+  return unit === 'бр' ? 'бр.' : unit
 }
 
 function loadImportFile(filePath: string): ImportFile {
@@ -57,58 +84,74 @@ function loadImportFile(filePath: string): ImportFile {
   return parsed
 }
 
-async function upsertActiveBom(tenantId: string, productId: string) {
-  const active = await prisma.billOfMaterials.findFirst({
-    where: { tenantId, productId, isActive: true }
-  })
-  if (active) {
-    return prisma.billOfMaterials.update({
-      where: { id: active.id },
-      data: { isActive: true }
-    })
+async function assertEmailAvailableForTenant(email: string, tenantId: string): Promise<void> {
+  const existing = await prisma.user.findUnique({ where: { email } })
+  if (existing && existing.tenantId !== tenantId) {
+    throw new Error(
+      `Потребител с имейл ${email} вече съществува при друг наемател и няма да бъде преместен.`
+    )
   }
+}
 
-  const versionOne = await prisma.billOfMaterials.findUnique({
-    where: {
-      tenantId_productId_version: { tenantId, productId, version: '1.0' }
-    }
-  })
-  if (versionOne) {
-    return prisma.billOfMaterials.update({
-      where: { id: versionOne.id },
-      data: { isActive: true }
-    })
-  }
-
-  return prisma.billOfMaterials.create({
-    data: {
-      tenantId,
-      productId,
-      version: '1.0',
+async function upsertTenantUser(params: {
+  email: string
+  password: string
+  tenantId: string
+  tenantName: string
+  role: 'ADMIN' | 'SUPER_ADMIN'
+  firstName: string
+}) {
+  await assertEmailAvailableForTenant(params.email, params.tenantId)
+  const hashedPassword = await bcrypt.hash(params.password, 10)
+  await prisma.user.upsert({
+    where: { email: params.email },
+    update: {
+      hashedPassword,
+      role: params.role,
+      isActive: true
+    },
+    create: {
+      email: params.email,
+      hashedPassword,
+      firstName: params.firstName,
+      lastName: params.tenantName,
+      role: params.role,
+      tenantId: params.tenantId,
       isActive: true
     }
   })
 }
 
-async function upsertBomItem(
-  bomId: string,
-  componentId: string,
-  quantity: number,
-  unit: string
-) {
-  const existing = await prisma.bomItem.findFirst({
-    where: { bomId, componentId }
-  })
-  if (existing) {
-    await prisma.bomItem.update({
-      where: { id: existing.id },
-      data: { quantity, unit }
-    })
-    return
+function compositionsMatch(
+  existing: Array<{ componentId: string; quantity: number; unit: string | null }>,
+  incoming: ResolvedBomItem[]
+): boolean {
+  if (existing.length !== incoming.length) {
+    return false
   }
-  await prisma.bomItem.create({
-    data: { bomId, componentId, quantity, unit }
-  })
+
+  const existingByComponent = new Map(existing.map((item) => [item.componentId, item]))
+  for (const item of incoming) {
+    const current = existingByComponent.get(item.componentId)
+    if (!current) {
+      return false
+    }
+    if (Math.abs(current.quantity - item.quantity) > QUANTITY_TOLERANCE) {
+      return false
+    }
+    if ((current.unit ?? '') !== item.unit) {
+      return false
+    }
+  }
+  return true
+}
+
+function recipeConflictError(products: ConflictingProduct[]): Error {
+  const listed = products.map((product) => `${product.code} (${product.name})`).join(', ')
+  return new Error(
+    `Съществуващи активни рецептури се различават от импорта за: ${listed}. ` +
+      'Промени по съществуващи рецептури се правят през POST /api/mes/bom/:id/clone и /activate, не през seed.'
+  )
 }
 
 export async function seedMrdino() {
@@ -116,6 +159,8 @@ export async function seedMrdino() {
   const licenseKey = requiredEnv('LICENSE_KEY')
   const adminEmail = requiredEnv('ADMIN_EMAIL')
   const adminPassword = requiredEnv('ADMIN_PASSWORD')
+  const supportEmail = optionalEnv('SUPPORT_EMAIL')
+  const supportPassword = optionalEnv('SUPPORT_PASSWORD')
   const catalog = loadImportFile(importPath)
 
   const tenant = await prisma.tenant.upsert({
@@ -133,37 +178,38 @@ export async function seedMrdino() {
     }
   })
 
-  const hashedPassword = await bcrypt.hash(adminPassword, 10)
-  await prisma.user.upsert({
-    where: { email: adminEmail },
-    update: {
-      hashedPassword,
-      tenantId: tenant.id,
-      role: 'SUPER_ADMIN',
-      isActive: true
-    },
-    create: {
-      email: adminEmail,
-      hashedPassword,
-      firstName: 'Admin',
-      lastName: tenant.name,
-      role: 'SUPER_ADMIN',
-      tenantId: tenant.id,
-      isActive: true
-    }
+  await upsertTenantUser({
+    email: adminEmail,
+    password: adminPassword,
+    tenantId: tenant.id,
+    tenantName: tenant.name,
+    role: 'ADMIN',
+    firstName: 'Admin'
   })
+
+  if (supportEmail && supportPassword) {
+    await upsertTenantUser({
+      email: supportEmail,
+      password: supportPassword,
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      role: 'SUPER_ADMIN',
+      firstName: 'Support'
+    })
+  }
 
   await prisma.licenseKey.upsert({
     where: { tenantId: tenant.id },
     update: {
       key: licenseKey,
       features: LICENSE_FEATURES,
+      expiresAt: LICENSE_EXPIRES_AT,
       isActive: true
     },
     create: {
       tenantId: tenant.id,
       key: licenseKey,
-      expiresAt: new Date('2027-12-31'),
+      expiresAt: LICENSE_EXPIRES_AT,
       features: LICENSE_FEATURES,
       isActive: true
     }
@@ -192,19 +238,25 @@ export async function seedMrdino() {
     }
   })
 
+  const productsByCode = new Map(
+    (await prisma.product.findMany({ where: { tenantId: tenant.id } })).map((product) => [
+      product.code,
+      product
+    ])
+  )
+
   let productsCreated = 0
   let productsUpdated = 0
 
   for (const row of catalog.products) {
     const code = String(row.barsy_article_id)
-    const existing = await prisma.product.findUnique({
-      where: { tenantId_code: { tenantId: tenant.id, code } }
-    })
-    await prisma.product.upsert({
+    const unit = normalizeUnit(row.unit)
+    const existing = productsByCode.get(code)
+    const saved = await prisma.product.upsert({
       where: { tenantId_code: { tenantId: tenant.id, code } },
       update: {
         name: row.name,
-        unit: row.unit,
+        unit,
         price: row.price,
         category: row.stream,
         isActive: true
@@ -213,12 +265,13 @@ export async function seedMrdino() {
         tenantId: tenant.id,
         code,
         name: row.name,
-        unit: row.unit,
+        unit,
         price: row.price,
         category: row.stream,
         isActive: true
       }
     })
+    productsByCode.set(code, saved)
     if (existing) {
       productsUpdated += 1
     } else {
@@ -226,15 +279,12 @@ export async function seedMrdino() {
     }
   }
 
-  let recipes = 0
-  let bomRows = 0
   const skipped: SkipRecord[] = []
+  const planned: PlannedRecipe[] = []
 
   for (const bom of catalog.boms) {
     const productCode = String(bom.product_barsy_id)
-    const product = await prisma.product.findUnique({
-      where: { tenantId_code: { tenantId: tenant.id, code: productCode } }
-    })
+    const product = productsByCode.get(productCode)
 
     if (!product) {
       for (const item of bom.items) {
@@ -247,14 +297,10 @@ export async function seedMrdino() {
       continue
     }
 
-    const recipe = await upsertActiveBom(tenant.id, product.id)
-    recipes += 1
-
+    const items: ResolvedBomItem[] = []
     for (const item of bom.items) {
       const componentCode = String(item.component_barsy_id)
-      const component = await prisma.product.findUnique({
-        where: { tenantId_code: { tenantId: tenant.id, code: componentCode } }
-      })
+      const component = productsByCode.get(componentCode)
       if (!component) {
         skipped.push({
           productCode,
@@ -263,16 +309,77 @@ export async function seedMrdino() {
         })
         continue
       }
-
-      await upsertBomItem(recipe.id, component.id, item.quantity, item.unit)
-      bomRows += 1
+      items.push({
+        componentId: component.id,
+        quantity: item.quantity,
+        unit: normalizeUnit(item.unit)
+      })
     }
+
+    planned.push({ product, items })
   }
+
+  const activeBoms = await prisma.billOfMaterials.findMany({
+    where: { tenantId: tenant.id, isActive: true },
+    include: { items: true }
+  })
+  const activeBomByProductId = new Map(activeBoms.map((bom) => [bom.productId, bom]))
+
+  const toCreate: PlannedRecipe[] = []
+  let recipesUnchanged = 0
+  let unchangedRows = 0
+  const conflicts: ConflictingProduct[] = []
+
+  for (const recipe of planned) {
+    const active = activeBomByProductId.get(recipe.product.id)
+    if (!active) {
+      toCreate.push(recipe)
+      continue
+    }
+    if (compositionsMatch(active.items, recipe.items)) {
+      recipesUnchanged += 1
+      unchangedRows += recipe.items.length
+      continue
+    }
+    conflicts.push({ code: recipe.product.code, name: recipe.product.name })
+  }
+
+  if (conflicts.length > 0) {
+    throw recipeConflictError(conflicts)
+  }
+
+  let recipesCreated = 0
+  let createdRows = 0
+
+  for (const recipe of toCreate) {
+    await prisma.billOfMaterials.create({
+      data: {
+        tenantId: tenant.id,
+        productId: recipe.product.id,
+        version: '1.0',
+        isActive: true,
+        items: {
+          create: recipe.items.map((item) => ({
+            componentId: item.componentId,
+            quantity: item.quantity,
+            unit: item.unit
+          }))
+        }
+      }
+    })
+    recipesCreated += 1
+    createdRows += recipe.items.length
+  }
+
+  const recipes = recipesCreated + recipesUnchanged
+  const bomRows = createdRows + unchangedRows
 
   console.log('Seed МИСТЪР ДИНО И КО ООД завърши')
   console.log(`  Продукти създадени: ${productsCreated}`)
   console.log(`  Продукти обновени: ${productsUpdated}`)
   console.log(`  Рецепти: ${recipes}`)
+  console.log(`  Рецепти създадени: ${recipesCreated}`)
+  console.log(`  Рецепти непроменени: ${recipesUnchanged}`)
   console.log(`  Редове: ${bomRows}`)
   console.log(`  Пропуснати редове: ${skipped.length}`)
   for (const row of skipped) {
@@ -284,6 +391,8 @@ export async function seedMrdino() {
     productsCreated,
     productsUpdated,
     recipes,
+    recipesCreated,
+    recipesUnchanged,
     bomRows,
     skipped
   }
