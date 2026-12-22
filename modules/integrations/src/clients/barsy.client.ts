@@ -20,12 +20,20 @@ export type BarsyClientOptions = {
 export type BarsyArticle = {
   article_id?: number | string
   id?: number | string
-  code?: string
+  article_name?: string
+  current_price?: number | string
+  actual_price?: number | string
+  amount_type_name_short?: string
+  stream_name?: string
+  composite?: number | string | boolean
+  code?: string | null
   barcode?: string
   last_update?: string
   recipe?: unknown
   [key: string]: unknown
 }
+
+export type BarsyListExtraProperties = Record<string, unknown>
 
 function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '')
@@ -90,8 +98,9 @@ export class BarsyClient {
     throw new BarsyHttpError('Misc_ping', 200, 'неочакван отговор от Misc_ping')
   }
 
-  async listArticles(): Promise<BarsyArticle[]> {
-    const payload = await this.request('Articles_getlist', {})
+  async listArticles(extraProperties?: BarsyListExtraProperties): Promise<BarsyArticle[]> {
+    const body = extraProperties ? { extra_properties: extraProperties } : {}
+    const payload = await this.request('Articles_getlist', body)
     if (Array.isArray(payload)) {
       return payload as BarsyArticle[]
     }
@@ -179,15 +188,6 @@ export class BarsyClient {
       }
 
       return payload
-    } catch (error) {
-      if (
-        error instanceof BarsyPermissionError ||
-        error instanceof BarsyHttpError ||
-        error instanceof BarsyNetworkError
-      ) {
-        throw error
-      }
-      throw error
     } finally {
       clearTimeout(timer)
     }

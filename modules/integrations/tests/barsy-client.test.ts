@@ -48,8 +48,20 @@ describe('BarsyClient', () => {
     const client = createClient(fetchFn as unknown as typeof fetch)
 
     await expect(client.listArticles()).resolves.toEqual(articles)
-    const [url] = fetchFn.mock.calls[0] as [string]
+    const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('https://demo.barsy.bg/endpoints/json/Articles_getlist?bid=bid-42')
+    expect(init.body).toBe('{}')
+  })
+
+  it('sends extra_properties on Articles_getlist when requested', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse([]))
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await client.listArticles({ common: 'all' })
+    const [, init] = fetchFn.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toEqual({
+      extra_properties: { common: 'all' }
+    })
   })
 
   it('requests Articles_get with recipe extra_properties', async () => {
