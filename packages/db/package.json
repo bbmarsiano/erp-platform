@@ -11,6 +11,7 @@
     "db:studio": "prisma studio",
     "db:seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
     "db:seed:metalkonstrukt": "dotenv -e ../../.env -- tsx prisma/seed-metalkonstrukt.ts",
+    "db:seed:mrdino": "dotenv -e ../../.env -- tsx prisma/seed-mrdino.ts",
     "db:seed:stadlogistik": "ts-node prisma/seed-stadlogistik.ts",
     "db:backup-cleanup": "dotenv -e ../../.env -- tsx scripts/backup-cleanup.ts"
   },

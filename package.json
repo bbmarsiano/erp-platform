@@ -10,6 +10,7 @@
     "db:studio": "pnpm --filter @dflow/db db:studio",
     "db:seed": "pnpm --filter @dflow/db db:seed",
     "db:seed:metalkonstrukt": "pnpm --filter @dflow/db db:seed:metalkonstrukt",
+    "db:seed:mrdino": "pnpm --filter @dflow/db db:seed:mrdino",
     "test": "pnpm db:generate && bash scripts/build-modules.sh && vitest run",
     "test:watch": "vitest",
     "test:db:up": "bash scripts/test-db-up.sh",
