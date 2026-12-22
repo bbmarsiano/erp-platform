@@ -11,7 +11,7 @@
     "db:seed": "pnpm --filter @dflow/db db:seed",
     "db:seed:metalkonstrukt": "pnpm --filter @dflow/db db:seed:metalkonstrukt",
     "db:seed:mrdino": "pnpm --filter @dflow/db db:seed:mrdino",
-    "test": "pnpm db:generate && bash scripts/build-modules.sh && vitest run",
+    "test": "pnpm db:generate && pnpm --filter @dflow/core build && pnpm --filter @dflow/db build && bash scripts/build-modules.sh && vitest run",
     "test:watch": "vitest",
     "test:db:up": "bash scripts/test-db-up.sh",
     "test:db:down": "bash scripts/test-db-down.sh"
