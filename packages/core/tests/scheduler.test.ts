@@ -171,6 +171,26 @@ describe('Scheduler', () => {
     scheduler = null
   })
 
+  it('returns a future nextRunAt after start() and null before start() and after stop()', async () => {
+    scheduler = new Scheduler(createLogger())
+    scheduler.register({
+      name: 'hourly',
+      cron: '0 0 * * * *',
+      handler: () => undefined
+    })
+
+    expect(scheduler.status()[0]?.nextRunAt).toBeNull()
+
+    scheduler.start()
+    const nextRunAt = scheduler.status()[0]?.nextRunAt
+    expect(nextRunAt).toBeInstanceOf(Date)
+    expect(nextRunAt!.getTime()).toBeGreaterThan(Date.now())
+
+    await scheduler.stop()
+    expect(scheduler.status()[0]?.nextRunAt).toBeNull()
+    scheduler = null
+  })
+
   it('runs a registered job on a seconds-based cron expression', async () => {
     scheduler = new Scheduler(createLogger())
     const handler = vi.fn()

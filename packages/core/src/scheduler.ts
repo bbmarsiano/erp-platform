@@ -30,6 +30,7 @@ export type JobStatus = {
   lastResult: JobLastResult | null
   successCount: number
   failureCount: number
+  nextRunAt: Date | null
 }
 
 export type RunNowResult =
@@ -147,7 +148,8 @@ export class Scheduler {
       lastFinishedAt: job.lastFinishedAt,
       lastResult: job.lastResult,
       successCount: job.successCount,
-      failureCount: job.failureCount
+      failureCount: job.failureCount,
+      nextRunAt: this.started && job.cronJob ? job.cronJob.nextRun() : null
     }))
   }
 
@@ -155,12 +157,7 @@ export class Scheduler {
     job.cronJob?.stop()
     job.cronJob = new Cron(
       job.cron,
-      {
-        timezone: job.timezone,
-        catch: (error: unknown) => {
-          this.logger.error({ err: error, job: job.name }, 'Unhandled scheduler job error')
-        }
-      },
+      { timezone: job.timezone },
       () => {
         void this.execute(job, 'schedule')
       }
