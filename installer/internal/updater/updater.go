@@ -16,7 +16,7 @@ import (
 	"github.com/fatih/color"
 )
 
-const CURRENT_VERSION = "0.8.0"
+const CURRENT_VERSION = "0.9.0"
 
 func Run(licenseServerURL, licenseKey, githubRepo string) error {
 	color.Cyan("\n🔄 DFlowERP Updater")

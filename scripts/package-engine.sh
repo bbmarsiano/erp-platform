@@ -1,7 +1,8 @@
 #!/bin/bash
 set -e
 
-VERSION=${1:-"0.1.0"}
+# Always name the archive from the root package.json version, never from a git tag suffix.
+VERSION=$(node -p "require('./package.json').version")
 OUTPUT_DIR="dist/engine"
 PACKAGE_NAME="dflow-engine-${VERSION}"
 PACKAGE_DIR="${OUTPUT_DIR}/${PACKAGE_NAME}"

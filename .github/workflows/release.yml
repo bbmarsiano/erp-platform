@@ -32,7 +32,7 @@ jobs:
 
       - name: Package engine
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
+          VERSION=$(node -p "require('./package.json').version")
           chmod +x scripts/package-engine.sh
           bash scripts/package-engine.sh "${VERSION}"
 
