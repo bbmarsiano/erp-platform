@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Warehouse, Truck, Factory, ShoppingCart, HardDrive, Landmark, X } from 'lucide-react'
+import { Warehouse, Truck, Factory, ShoppingCart, HardDrive, Landmark, Plug, X } from 'lucide-react'
 import { useAuthStore } from '../store/auth.store'
 import { api } from '../lib/api'
 import { formatCurrency } from '../lib/currency'
-import { isModuleEnabledForTenant } from '../lib/tenantModules'
+import { isIntegrationsModuleEnabledForTenant, isModuleEnabledForTenant } from '../lib/tenantModules'
+import { canAccessModule } from '../lib/menuPermissions'
+import { runStatusMap } from '../modules/integrations/integrationsUi'
 import { HelpTooltip } from '../components/ui'
 
 interface DashboardStats {
@@ -19,6 +21,11 @@ interface DashboardStats {
     openPayables: number
   }
   backup: { activePolicies: number; lastBackup: string | null; failedThisWeek: number }
+  integrations: {
+    lastSuccessAt: string | null
+    lastRunStatus: string | null
+    pendingInactiveRecipes: number
+  }
 }
 
 const moduleIcons: Record<string, React.ReactNode> = {
@@ -27,7 +34,8 @@ const moduleIcons: Record<string, React.ReactNode> = {
   mes: <Factory size={20} color="white" />,
   pos: <ShoppingCart size={20} color="white" />,
   finance: <Landmark size={20} color="white" />,
-  backup: <HardDrive size={20} color="white" />
+  backup: <HardDrive size={20} color="white" />,
+  integrations: <Plug size={20} color="white" />
 }
 
 const moduleColors: Record<string, { gradient: string; accent: string; text: string }> = {
@@ -36,7 +44,8 @@ const moduleColors: Record<string, { gradient: string; accent: string; text: str
   mes: { gradient: 'linear-gradient(135deg,#f093fb,#f5576c)', accent: '#f5576c', text: '#dc2626' },
   pos: { gradient: 'linear-gradient(135deg,#4facfe,#00f2fe)', accent: '#4facfe', text: '#0284c7' },
   finance: { gradient: 'linear-gradient(135deg,#fbbf24,#f59e0b)', accent: '#f59e0b', text: '#b45309' },
-  backup: { gradient: 'linear-gradient(135deg,#43e97b,#38f9d7)', accent: '#38f9d7', text: '#0d9488' }
+  backup: { gradient: 'linear-gradient(135deg,#43e97b,#38f9d7)', accent: '#38f9d7', text: '#0d9488' },
+  integrations: { gradient: 'linear-gradient(135deg,#a78bfa,#7c3aed)', accent: '#7c3aed', text: '#6d28d9' }
 }
 
 export default function Dashboard() {
@@ -55,7 +64,8 @@ export default function Dashboard() {
       mes: 'module:mes',
       pos: 'module:pos',
       finance: 'module:finance',
-      backup: 'module:backup'
+      backup: 'module:backup',
+      integrations: 'module:integrations'
     }
     const featureKey = featureMap[moduleId]
     if (!featureKey) return true
@@ -113,6 +123,10 @@ export default function Dashboard() {
       try {
         const financeEnabled =
           isModuleLicensed('finance') && isModuleEnabledForTenant({ enabledModules }, 'finance')
+        const integrationsEnabled =
+          isModuleLicensed('integrations') &&
+          isIntegrationsModuleEnabledForTenant({ enabledModules }) &&
+          canAccessModule(user?.role, 'integrations')
         const now = new Date()
         const year = now.getFullYear()
         const month = now.getMonth() + 1
@@ -153,6 +167,10 @@ export default function Dashboard() {
             : [])
         ])
 
+        const integrationsStatus = integrationsEnabled
+          ? await api.get('/api/integrations/status').catch(() => null)
+          : null
+
         const get = (r: PromiseSettledResult<{ data: { data: unknown } }>) =>
           r.status === 'fulfilled' ? (r.value.data.data as unknown[]) : []
 
@@ -170,6 +188,13 @@ export default function Dashboard() {
           financeEnabled && financeIncome.status === 'fulfilled'
             ? (financeIncome.value.data.data as { revenueTotal?: number })
             : null
+        const integrationsData = integrationsStatus
+          ? (integrationsStatus.data.data as {
+              connections?: Array<{ lastSuccessAt?: string | null; lastRunStatus?: string | null }>
+              pendingInactiveRecipes?: number
+            })
+          : null
+        const firstConnection = integrationsData?.connections?.[0]
 
         setStats({
           wms: {
@@ -208,6 +233,11 @@ export default function Dashboard() {
             activePolicies: policies.filter((p) => p.isActive).length,
             lastBackup: null,
             failedThisWeek: 0
+          },
+          integrations: {
+            lastSuccessAt: firstConnection?.lastSuccessAt ?? null,
+            lastRunStatus: firstConnection?.lastRunStatus ?? null,
+            pendingInactiveRecipes: integrationsData?.pendingInactiveRecipes ?? 0
           }
         })
       } finally {
@@ -215,7 +245,7 @@ export default function Dashboard() {
       }
     }
     void fetchStats()
-  }, [enabledModules, licensedFeatures])
+  }, [enabledModules, licensedFeatures, user?.role])
 
   const modules = [
     {
@@ -307,13 +337,43 @@ export default function Dashboard() {
             }
           ]
         : []
+    },
+    {
+      id: 'integrations',
+      name: 'Интеграции',
+      path: canAccessModule(user?.role, 'integrations-settings') ? '/integrations' : '/integrations/runs',
+      stats: stats
+        ? [
+            {
+              label: 'Последна успешна синхронизация',
+              value: stats.integrations.lastSuccessAt
+                ? new Date(stats.integrations.lastSuccessAt).toLocaleString('bg-BG')
+                : 'Няма'
+            },
+            {
+              label: 'Статус на последното пускане',
+              value: stats.integrations.lastRunStatus
+                ? runStatusMap[stats.integrations.lastRunStatus]?.label ?? stats.integrations.lastRunStatus
+                : 'Няма',
+              alert: stats.integrations.lastRunStatus === 'FAILED'
+            },
+            {
+              label: 'Рецептури, чакащи активиране',
+              value: stats.integrations.pendingInactiveRecipes,
+              alert: stats.integrations.pendingInactiveRecipes > 0
+            }
+          ]
+        : []
     }
   ]
 
   const visibleModules = modules.filter(
     (mod) =>
       isModuleLicensed(mod.id) &&
-      (mod.id !== 'finance' || isModuleEnabledForTenant({ enabledModules }, 'finance'))
+      (mod.id !== 'finance' || isModuleEnabledForTenant({ enabledModules }, 'finance')) &&
+      (mod.id !== 'integrations' ||
+        (isIntegrationsModuleEnabledForTenant({ enabledModules }) &&
+          canAccessModule(user?.role, 'integrations')))
   )
 
   const greeting = () => {

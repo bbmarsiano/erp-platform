@@ -16,3 +16,10 @@ export function isFinanceModuleEnabledForTenant(
 ): boolean {
   return Boolean(tenant?.enabledModules?.includes('finance'))
 }
+
+/** Integrations is enabled only when explicitly listed in tenant.enabledModules. */
+export function isIntegrationsModuleEnabledForTenant(
+  tenant: { enabledModules?: string[] } | null | undefined
+): boolean {
+  return Boolean(tenant?.enabledModules?.includes('integrations'))
+}

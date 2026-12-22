@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Search, X, BookOpen, ChevronRight, Download } from 'lucide-react'
 import { useAuthStore } from '../store/auth.store'
-import { isFinanceModuleEnabledForTenant } from '../lib/tenantModules'
+import { isFinanceModuleEnabledForTenant, isIntegrationsModuleEnabledForTenant } from '../lib/tenantModules'
 
 type Language = 'bg' | 'en'
 
@@ -12,6 +12,7 @@ interface HelpSection {
   content: { bg: string; en: string }
   keywords: string[]
   requiresFinance?: boolean
+  requiresIntegrations?: boolean
 }
 
 const sections: HelpSection[] = [
@@ -76,6 +77,7 @@ For forgotten password, contact your system administrator.`
 | 🏭 MES | Рецептури, нареждания |
 | 🛒 POS | Каси, продажби, приход днес |
 | 💾 Backup | Политики, последно архивиране |
+| 🔌 Интеграции | Последна синхронизация, рецептури за активиране |
 
 **Червените числа** = предупреждения (напр. артикули под минимум)
 Кликнете **"Виж →"** за да отворите модула.`,
@@ -88,6 +90,7 @@ For forgotten password, contact your system administrator.`
 | 🏭 MES | BOMs, work orders |
 | 🛒 POS | Registers, today's sales |
 | 💾 Backup | Policies, last backup |
+| 🔌 Integrations | Last sync, recipes waiting for activation |
 
 **Red numbers** = warnings (e.g. items below minimum stock)
 Click **"View →"** to open the module.`
@@ -389,6 +392,43 @@ Contact your administrator to restore from a backup.`
     }
   },
   {
+    id: 'integrations',
+    icon: '🔌',
+    title: { bg: 'Интеграции', en: 'Integrations' },
+    requiresIntegrations: true,
+    keywords: ['интеграции', 'barsy', 'синхронизация', 'журнал', 'integrations', 'sync', 'рецептура', 'версия'],
+    content: {
+      bg: `**Какво синхронизира:**
+Модулът чете каталога от Barsy: продукти и рецептури. Нови продукти се създават, съществуващите се обновяват.
+
+**Колко често:**
+По подразбиране на всеки 15 минути (\`*/15 * * * *\`). Cron изразът се задава в **Интеграции → Настройки**. Администраторът може да пусне синхронизация и ръчно с **"Синхронизирай сега"**.
+
+**Рецептури:**
+Промяна по рецепта от Barsy **не** сменя активната рецептура. Създава се нова **неактивна** версия, която технолог трябва да прегледа и активира в MES.
+
+**Настройки** (ADMIN):
+Адрес, идентификатор на обекта, потребител, парола, cron, активна връзка и потоци. Паролата не се показва. Празно поле за парола запазва текущата.
+
+**Журнал** (ADMIN, MANAGER):
+Списък на пусканията, най-новото отгоре. Отворете ред за четими промени: нови продукти, обновени полета, нови рецептури и версии, пропуснати рецепти. При неуспех се показва текстът на грешката.`,
+      en: `**What is synced:**
+The module reads the Barsy catalogue: products and recipes. New products are created and existing ones are updated.
+
+**How often:**
+Every 15 minutes by default (\`*/15 * * * *\`). The cron expression is set in **Integrations → Settings**. An administrator can also run **"Sync now"**.
+
+**Recipes:**
+A recipe change from Barsy does **not** replace the active recipe. A new **inactive** version is created and a technologist must review and activate it in MES.
+
+**Settings** (ADMIN):
+URL, site id, username, password, cron, active flag and streams. The password is never shown. An empty password field keeps the current password.
+
+**Journal** (ADMIN, MANAGER):
+Run history, newest first. Open a row to read the changes: new products, updated fields, new recipes and versions, skipped recipes. Failed runs show the error text.`
+    }
+  },
+  {
     id: 'settings',
     icon: '⚙️',
     title: { bg: 'Настройки', en: 'Settings' },
@@ -426,10 +466,16 @@ export default function Help() {
   const [activeSection, setActiveSection] = useState<string | null>(null)
   const enabledModules = useAuthStore((s) => s.enabledModules)
   const financeEnabled = isFinanceModuleEnabledForTenant({ enabledModules })
+  const integrationsEnabled = isIntegrationsModuleEnabledForTenant({ enabledModules })
 
   const visibleSections = useMemo(
-    () => sections.filter((section) => !section.requiresFinance || financeEnabled),
-    [financeEnabled]
+    () =>
+      sections.filter(
+        (section) =>
+          (!section.requiresFinance || financeEnabled) &&
+          (!section.requiresIntegrations || integrationsEnabled)
+      ),
+    [financeEnabled, integrationsEnabled]
   )
 
   const filtered = useMemo(() => {

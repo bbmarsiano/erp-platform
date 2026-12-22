@@ -25,12 +25,17 @@ import {
   Wallet,
   Calendar,
   FileText,
+  Plug,
   X
 } from 'lucide-react'
 import { useAuthStore } from '../../store/auth.store'
 import { api } from '../../lib/api'
 import { canAccessModule } from '../../lib/menuPermissions'
-import { isModuleEnabledForTenant, isFinanceModuleEnabledForTenant } from '../../lib/tenantModules'
+import {
+  isFinanceModuleEnabledForTenant,
+  isIntegrationsModuleEnabledForTenant,
+  isModuleEnabledForTenant
+} from '../../lib/tenantModules'
 
 interface NavItem {
   label: string
@@ -125,6 +130,15 @@ const navGroups: NavGroup[] = [
       { label: 'История', path: '/backup/jobs' },
       { label: 'Възстановяване', path: '/backup/restore' }
     ]
+  },
+  {
+    id: 'integrations',
+    label: 'Интеграции',
+    basePath: '/integrations',
+    items: [
+      { label: 'Настройки', path: '/integrations', permissionId: 'integrations-settings' },
+      { label: 'Журнал', path: '/integrations/runs' }
+    ]
   }
 ]
 
@@ -134,7 +148,8 @@ const groupIcons: Record<string, { icon: React.ReactNode; color: string }> = {
   mes: { icon: <Factory size={17} />, color: '#f472b6' },
   pos: { icon: <ShoppingCart size={17} />, color: '#38bdf8' },
   finance: { icon: <Landmark size={17} />, color: '#fbbf24' },
-  backup: { icon: <HardDrive size={17} />, color: '#4ade80' }
+  backup: { icon: <HardDrive size={17} />, color: '#4ade80' },
+  integrations: { icon: <Plug size={17} />, color: '#c4b5fd' }
 }
 
 const itemIcons: Record<string, React.ReactNode> = {
@@ -175,7 +190,9 @@ const itemIcons: Record<string, React.ReactNode> = {
   '/backup': <LayoutDashboard size={13} />,
   '/backup/policies': <Shield size={13} />,
   '/backup/jobs': <History size={13} />,
-  '/backup/restore': <RotateCcw size={13} />
+  '/backup/restore': <RotateCcw size={13} />,
+  '/integrations': <Settings size={13} />,
+  '/integrations/runs': <History size={13} />
 }
 
 export function Sidebar({
@@ -210,7 +227,8 @@ export function Sidebar({
           mes: 'module:mes',
           pos: 'module:pos',
           finance: 'module:finance',
-          backup: 'module:backup'
+          backup: 'module:backup',
+          integrations: 'module:integrations'
         }
         const featureKey = featureMap[moduleId]
         if (!featureKey) return true
@@ -226,7 +244,9 @@ export function Sidebar({
         (group) =>
           isModuleLicensed(group.id) &&
           canAccessModule(user?.role, group.id) &&
-          isModuleEnabledForTenant({ enabledModules }, group.id)
+          (group.id === 'integrations'
+            ? isIntegrationsModuleEnabledForTenant({ enabledModules })
+            : isModuleEnabledForTenant({ enabledModules }, group.id))
       ),
     [isModuleLicensed, user?.role, enabledModules]
   )

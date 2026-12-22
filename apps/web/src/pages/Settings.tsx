@@ -25,7 +25,8 @@ const MODULE_LABELS: Record<string, string> = {
   'module:scm': 'SCM',
   'module:mes': 'MES',
   'module:pos': 'POS',
-  'module:backup': 'Backup'
+  'module:backup': 'Backup',
+  'module:integrations': 'Интеграции'
 }
 
 function LicenseSettings() {

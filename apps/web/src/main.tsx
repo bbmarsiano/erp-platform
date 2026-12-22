@@ -9,6 +9,7 @@ import './modules/mes/index'
 import './modules/pos/index'
 import './modules/finance/index'
 import './modules/backup/index'
+import './modules/integrations/index'
 
 const style = document.createElement('style')
 style.textContent = `

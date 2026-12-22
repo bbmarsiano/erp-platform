@@ -9,5 +9,8 @@ export const integrationsManifest: ModuleManifest = {
   dependencies: [],
   apiPrefix: '/api/integrations',
   icon: 'Plug',
-  navItems: []
+  navItems: [
+    { label: 'Настройки', path: '/integrations', icon: 'Settings', requiredRole: ['ADMIN'] },
+    { label: 'Журнал', path: '/integrations/runs', icon: 'History', requiredRole: ['ADMIN', 'MANAGER'] }
+  ]
 }

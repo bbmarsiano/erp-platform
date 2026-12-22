@@ -13,7 +13,8 @@ const pageTitles: Record<string, string> = {
   '/scm': 'Верига на доставките',
   '/mes': 'Производство',
   '/pos': 'Точка на продажба',
-  '/backup': 'Архивиране'
+  '/backup': 'Архивиране',
+  '/integrations': 'Интеграции'
 }
 
 function getPageTitle(pathname: string): string {

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { canAccessModule } from '../lib/menuPermissions'
-import { isModuleEnabledForTenant } from '../lib/tenantModules'
+import { isIntegrationsModuleEnabledForTenant, isModuleEnabledForTenant } from '../lib/tenantModules'
 import { useAuthStore } from '../store/auth.store'
 import { useToastStore } from '../store/toast.store'
 
@@ -23,7 +23,11 @@ export function RoleProtectedRoute({
   const navigate = useNavigate()
   const showToast = useToastStore((s) => s.show)
   const roleAllowed = canAccessModule(role, moduleId)
-  const tenantAllowed = isModuleEnabledForTenant({ enabledModules }, resolveTenantModuleId(moduleId))
+  const tenantModuleId = resolveTenantModuleId(moduleId)
+  const tenantAllowed =
+    tenantModuleId === 'integrations'
+      ? isIntegrationsModuleEnabledForTenant({ enabledModules })
+      : isModuleEnabledForTenant({ enabledModules }, tenantModuleId)
   const allowed = roleAllowed && tenantAllowed
 
   useEffect(() => {

@@ -13,6 +13,8 @@ export const menuPermissions: Record<string, AppUserRole[]> = {
   finance: ['SUPER_ADMIN', 'MANAGER'],
   'finance-periods': ['SUPER_ADMIN', 'MANAGER'],
   backup: ['SUPER_ADMIN', 'ADMIN'],
+  integrations: ['SUPER_ADMIN', 'ADMIN', 'MANAGER'],
+  'integrations-settings': ['SUPER_ADMIN', 'ADMIN'],
   settings: ['SUPER_ADMIN', 'ADMIN']
 }
 

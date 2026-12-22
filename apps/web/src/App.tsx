@@ -14,6 +14,7 @@ import MesRouter from './modules/mes/MesRouter'
 import WmsRouter from './modules/wms/WmsRouter'
 import ScmRouter from './modules/scm/ScmRouter'
 import FinanceRouter from './modules/finance/FinanceRouter'
+import IntegrationsRouter from './modules/integrations/IntegrationsRouter'
 import FinancialPeriods from './modules/finance/pages/FinancialPeriods'
 import { SessionWarning } from './components/SessionWarning'
 import { RoleProtectedRoute } from './components/RoleProtectedRoute'
@@ -160,6 +161,14 @@ export default function App() {
           element={
             <ProtectedModule moduleId="backup">
               <BackupRouter />
+            </ProtectedModule>
+          }
+        />
+        <Route
+          path="/integrations/*"
+          element={
+            <ProtectedModule moduleId="integrations">
+              <IntegrationsRouter />
             </ProtectedModule>
           }
         />
