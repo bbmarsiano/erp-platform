@@ -54,12 +54,31 @@ export async function unregisterConnectionJob(connectionId: string): Promise<voi
   await getIntegrationsScheduler().unregister(connectionJobName(connectionId))
 }
 
-export async function registerActiveConnectionJobs(): Promise<void> {
+export type IntegrationsSchedulerLogger = {
+  warn: (...args: unknown[]) => void
+}
+
+export async function registerActiveConnectionJobs(
+  logger: IntegrationsSchedulerLogger = console
+): Promise<void> {
   const connections = await prisma.integrationConnection.findMany({
     where: { provider: 'barsy', isActive: true }
   })
   for (const connection of connections) {
-    await registerConnectionJob(connection)
+    try {
+      await registerConnectionJob(connection)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      logger.warn(
+        {
+          connectionId: connection.id,
+          username: connection.username,
+          syncCron: connection.syncCron,
+          err: error
+        },
+        `Невалиден cron за интеграционна връзка „${connection.username}": ${message}`
+      )
+    }
   }
 }
 

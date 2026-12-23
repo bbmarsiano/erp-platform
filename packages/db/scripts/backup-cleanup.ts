@@ -1,29 +1,46 @@
+import { unlink } from 'node:fs/promises'
 import { prisma } from '../src/index'
 
-const STALE_ERROR_MSG = 'Timeout — архивната задача не беше завършена навреме'
+const DEFAULT_RETENTION_DAYS = 30
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+function isExpired(stamp: Date, retentionDays: number, now: Date): boolean {
+  return now.getTime() - stamp.getTime() >= retentionDays * MS_PER_DAY
+}
 
 async function main() {
-  const cutoff = new Date(Date.now() - 10 * 60 * 1000)
+  const now = new Date()
+  const jobs = await prisma.backupJob.findMany({
+    where: { filePath: { not: null } },
+    include: { policy: true }
+  })
 
-  const staleJobs = await prisma.backupJob.updateMany({
-    where: {
-      status: 'PENDING',
-      createdAt: { lt: cutoff }
-    },
-    data: {
-      status: 'FAILED',
-      errorMsg: STALE_ERROR_MSG,
-      completedAt: new Date()
+  let deletedFiles = 0
+  for (const job of jobs) {
+    if (!job.filePath) {
+      continue
     }
-  })
 
-  const policyUpdate = await prisma.backupPolicy.updateMany({
-    where: { id: 'default-backup-policy' },
-    data: { targetPath: '/backups/dflow' }
-  })
+    const retentionDays = job.policy?.retentionDays ?? DEFAULT_RETENTION_DAYS
+    const stamp = job.completedAt ?? job.createdAt
+    if (!isExpired(stamp, retentionDays, now)) {
+      continue
+    }
 
-  console.log(`✅ Marked ${staleJobs.count} stale PENDING backup job(s) as FAILED`)
-  console.log(`✅ Updated targetPath on ${policyUpdate.count} backup policy/policies`)
+    try {
+      await unlink(job.filePath)
+      deletedFiles += 1
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+      if (code !== 'ENOENT') {
+        throw error
+      }
+    }
+  }
+
+  const remaining = await prisma.backupJob.count()
+  console.log(`✅ Deleted ${deletedFiles} expired backup file(s)`)
+  console.log(`✅ Kept ${remaining} backup job record(s)`)
 }
 
 main()

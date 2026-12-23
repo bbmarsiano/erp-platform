@@ -3,7 +3,8 @@ import {
   createErrorResponse,
   createSuccessResponse,
   requireRole,
-  requireTenantModule
+  requireTenantModule,
+  validateCronExpression
 } from '@dflow/core'
 import { prisma } from '@dflow/db'
 import type { IntegrationSyncRun } from '@prisma/client'
@@ -44,6 +45,14 @@ function readString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
+function invalidCronMessage(cron: string): string | null {
+  const validation = validateCronExpression(cron)
+  if (validation.valid) {
+    return null
+  }
+  return `Невалиден cron израз за график: ${validation.message}`
+}
+
 async function findTenantConnection(id: string, tenantId: string) {
   return prisma.integrationConnection.findFirst({
     where: { id, tenantId }
@@ -80,6 +89,12 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
         .send(createErrorResponse('baseUrl, username и password са задължителни.', 'CONNECTION_INVALID', 400))
     }
 
+    const syncCron = readString(body.syncCron) ?? '*/15 * * * *'
+    const cronError = invalidCronMessage(syncCron)
+    if (cronError) {
+      return reply.status(400).send(createErrorResponse(cronError, 'CONNECTION_CRON_INVALID', 400))
+    }
+
     try {
       const connection = await prisma.integrationConnection.create({
         data: {
@@ -89,7 +104,7 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
           externalId: readString(body.externalId),
           username,
           secretCipher: encryptSecret(password),
-          syncCron: readString(body.syncCron) ?? '*/15 * * * *',
+          syncCron,
           settings: body.settings && typeof body.settings === 'object' ? body.settings : {},
           isActive: body.isActive ?? true
         }
@@ -124,6 +139,13 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
     }
 
     const password = typeof body.password === 'string' ? body.password.trim() : ''
+    const nextCron = readString(body.syncCron)
+    if (body.syncCron !== undefined) {
+      const cronError = invalidCronMessage(nextCron ?? '')
+      if (cronError) {
+        return reply.status(400).send(createErrorResponse(cronError, 'CONNECTION_CRON_INVALID', 400))
+      }
+    }
     const updated = await prisma.integrationConnection.update({
       where: { id: existing.id },
       data: {
@@ -131,7 +153,7 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
         ...(body.externalId !== undefined ? { externalId: readString(body.externalId) } : {}),
         ...(readString(body.username) ? { username: readString(body.username)! } : {}),
         ...(password ? { secretCipher: encryptSecret(password) } : {}),
-        ...(readString(body.syncCron) ? { syncCron: readString(body.syncCron)! } : {}),
+        ...(nextCron ? { syncCron: nextCron } : {}),
         ...(body.settings && typeof body.settings === 'object' ? { settings: body.settings } : {}),
         ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {})
       }

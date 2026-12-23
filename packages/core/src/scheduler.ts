@@ -42,6 +42,27 @@ export type UnregisterJobOptions = {
   wait?: boolean
 }
 
+export type CronValidationResult =
+  | { valid: true }
+  | { valid: false; message: string }
+
+export function validateCronExpression(
+  cron: string,
+  timezone = DEFAULT_TIMEZONE
+): CronValidationResult {
+  const trimmed = cron.trim()
+  if (!trimmed) {
+    return { valid: false, message: 'Cron изразът е празен.' }
+  }
+
+  const validation = Cron.validate(trimmed, { timezone })
+  if (!validation.valid) {
+    return { valid: false, message: validation.message || 'Невалиден cron израз.' }
+  }
+
+  return { valid: true }
+}
+
 type ScheduledJob = {
   name: string
   cron: string

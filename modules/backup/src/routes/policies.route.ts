@@ -1,13 +1,22 @@
-import { createErrorResponse, createSuccessResponse, authenticate } from '@dflow/core'
+import { createErrorResponse, createSuccessResponse, authenticate, validateCronExpression } from '@dflow/core'
 import { prisma } from '@dflow/db'
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
 import { validateBackupTargetPathForPolicy } from '../services/backup-path.service'
-import { scheduleBackupJob } from '../services/backup-runner.service'
+import { startBackupForPolicy } from '../services/backup-run.service'
+import { registerPolicyJob, unregisterPolicyJob } from '../services/scheduler-jobs.service'
 import { serializeBackupJob } from '../utils/serialize-job'
 
 async function validateLocalTargetPath(targetType: 'LOCAL' | 'NETWORK' | 'S3', targetPath?: string | null) {
   if (targetType !== 'LOCAL') return
   await validateBackupTargetPathForPolicy(targetPath)
+}
+
+function invalidCronMessage(schedule: string): string | null {
+  const validation = validateCronExpression(schedule)
+  if (validation.valid) {
+    return null
+  }
+  return `Невалиден cron израз за график: ${validation.message}`
 }
 
 const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
@@ -30,6 +39,11 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       isEncrypted?: boolean
     }
     const targetType = body.targetType ?? 'LOCAL'
+    const schedule = typeof body.schedule === 'string' ? body.schedule.trim() : ''
+    const cronError = invalidCronMessage(schedule)
+    if (cronError) {
+      return reply.status(400).send(createErrorResponse(cronError, 'BACKUP_SCHEDULE_INVALID', 400))
+    }
 
     try {
       await validateLocalTargetPath(targetType, body.targetPath?.trim() || null)
@@ -42,7 +56,7 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       data: {
         tenantId: request.user.tenantId,
         name: body.name,
-        schedule: body.schedule,
+        schedule,
         retentionDays: body.retentionDays ?? 30,
         targetType,
         targetPath: body.targetPath?.trim() || null,
@@ -50,6 +64,7 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         isEncrypted: body.isEncrypted ?? true
       }
     })
+    await registerPolicyJob(created)
     return createSuccessResponse(created)
   })
 
@@ -76,6 +91,15 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     const targetPath =
       body.targetPath !== undefined ? body.targetPath.trim() || null : existing.targetPath
 
+    if (body.schedule !== undefined) {
+      const schedule = typeof body.schedule === 'string' ? body.schedule.trim() : ''
+      const cronError = invalidCronMessage(schedule)
+      if (cronError) {
+        return reply.status(400).send(createErrorResponse(cronError, 'BACKUP_SCHEDULE_INVALID', 400))
+      }
+      body.schedule = schedule
+    }
+
     if (body.targetPath !== undefined || body.targetType !== undefined) {
       try {
         await validateLocalTargetPath(targetType, targetPath)
@@ -93,6 +117,13 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       }
     })
     if (!updated.count) return reply.status(404).send(createErrorResponse('Policy not found', 'POLICY_NOT_FOUND', 404))
+
+    const policy = await prisma.backupPolicy.findFirst({
+      where: { id: params.id, tenantId: request.user.tenantId }
+    })
+    if (policy) {
+      await registerPolicyJob(policy)
+    }
     return createSuccessResponse({ updated: true })
   })
 
@@ -103,6 +134,7 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       data: { isActive: false }
     })
     if (!updated.count) return reply.status(404).send(createErrorResponse('Policy not found', 'POLICY_NOT_FOUND', 404))
+    await unregisterPolicyJob(params.id)
     return createSuccessResponse({ deactivated: true })
   })
 
@@ -110,17 +142,17 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     const params = request.params as { id: string }
     const policy = await prisma.backupPolicy.findFirst({ where: { id: params.id, tenantId: request.user.tenantId } })
     if (!policy) return reply.status(404).send(createErrorResponse('Policy not found', 'POLICY_NOT_FOUND', 404))
-    const startedAt = new Date()
-    const job = await prisma.backupJob.create({
-      data: {
-        tenantId: request.user.tenantId,
-        policyId: policy.id,
-        status: 'PENDING',
-        startedAt
-      }
-    })
-    scheduleBackupJob(job.id, policy.targetPath)
-    return createSuccessResponse(serializeBackupJob(job))
+    const result = await startBackupForPolicy(policy)
+    if (result.skipped) {
+      return reply.status(409).send(
+        createErrorResponse(
+          'Вече има архивна задача в изчакване или изпълнение за тази политика.',
+          'BACKUP_ALREADY_RUNNING',
+          409
+        )
+      )
+    }
+    return createSuccessResponse(serializeBackupJob(result.job))
   })
 }
 

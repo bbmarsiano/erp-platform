@@ -19,7 +19,7 @@ const integrationsPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) 
 
   await cleanupStaleIntegrationSyncRuns()
   await registerStaleSyncCleanupJob()
-  await registerActiveConnectionJobs()
+  await registerActiveConnectionJobs(fastify.log)
 
   await fastify.register(connectionsRoute, { prefix: '/api/integrations' })
   await fastify.register(runsRoute, { prefix: '/api/integrations' })
