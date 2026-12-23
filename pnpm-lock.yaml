@@ -157,6 +157,9 @@ importers:
       '@dflow/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@prisma/client':
+        specifier: ^5.20.0
+        version: 5.22.0(prisma@5.22.0)
       pdfmake:
         specifier: ^0.2.20
         version: 0.2.23
