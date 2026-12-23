@@ -492,7 +492,7 @@ export async function syncBarsyCatalogueConnection(
       password
     })
 
-    const listed = await client.listArticles({ common: 'all' })
+    const listed = await client.listAllArticles({ common: 'all' })
     const articles = listed
       .map((row) => asRecord(row))
       .filter((row): row is Record<string, unknown> => row !== null)

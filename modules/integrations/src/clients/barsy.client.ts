@@ -5,6 +5,8 @@ import {
 } from '../errors/barsy.errors'
 
 const DEFAULT_TIMEOUT_MS = 15_000
+const DEFAULT_ARTICLE_PAGE_SIZE = 1000
+const MAX_ARTICLE_LIST_PAGES = 100
 
 export type BarsyFetch = typeof fetch
 
@@ -37,6 +39,14 @@ export type BarsyListExtraProperties = Record<string, unknown>
 
 function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '')
+}
+
+function articleIdentity(article: BarsyArticle): string {
+  const id = article.article_id ?? article.id
+  if (id === undefined || id === null || id === '') {
+    return ''
+  }
+  return String(id)
 }
 
 function redactSecrets(text: string, username: string, password: string): string {
@@ -98,8 +108,18 @@ export class BarsyClient {
     throw new BarsyHttpError('Misc_ping', 200, 'неочакван отговор от Misc_ping')
   }
 
-  async listArticles(extraProperties?: BarsyListExtraProperties): Promise<BarsyArticle[]> {
-    const body = extraProperties ? { extra_properties: extraProperties } : {}
+  async listArticles(
+    extraProperties?: BarsyListExtraProperties,
+    offset?: number,
+    limit?: number
+  ): Promise<BarsyArticle[]> {
+    const body: Record<string, unknown> = extraProperties ? { extra_properties: extraProperties } : {}
+    if (offset !== undefined) {
+      body.offset = offset
+    }
+    if (limit !== undefined) {
+      body.limit = limit
+    }
     const payload = await this.request('Articles_getlist', body)
     if (Array.isArray(payload)) {
       return payload as BarsyArticle[]
@@ -113,6 +133,45 @@ export class BarsyClient {
       }
     }
     throw new BarsyHttpError('Articles_getlist', 200, 'неочакван отговор от Articles_getlist')
+  }
+
+  async listAllArticles(
+    extraProperties?: BarsyListExtraProperties,
+    pageSize = DEFAULT_ARTICLE_PAGE_SIZE
+  ): Promise<BarsyArticle[]> {
+    const articles: BarsyArticle[] = []
+    let offset = 0
+    let previousFirstId: string | null = null
+
+    for (let page = 1; page <= MAX_ARTICLE_LIST_PAGES; page += 1) {
+      const batch = await this.listArticles(extraProperties, offset, pageSize)
+      if (batch.length === 0) {
+        return articles
+      }
+
+      const firstId = articleIdentity(batch[0] ?? {})
+      if (previousFirstId !== null && firstId === previousFirstId) {
+        throw new BarsyHttpError(
+          'Articles_getlist',
+          200,
+          'страницирането не се спазва: сървърът върна същата страница при нов offset'
+        )
+      }
+
+      articles.push(...batch)
+      if (batch.length < pageSize) {
+        return articles
+      }
+
+      previousFirstId = firstId
+      offset += pageSize
+    }
+
+    throw new BarsyHttpError(
+      'Articles_getlist',
+      200,
+      `надхвърлен е лимитът от ${MAX_ARTICLE_LIST_PAGES} страници; синхронизацията е прекратена, за да не се върти безкрайно`
+    )
   }
 
   async getArticle(id: number | string): Promise<BarsyArticle> {

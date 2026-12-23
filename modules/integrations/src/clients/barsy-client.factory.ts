@@ -2,7 +2,12 @@ import { BarsyClient, type BarsyClientOptions } from './barsy.client'
 
 export type BarsyClientLike = {
   ping(): Promise<true>
-  listArticles(extraProperties?: Record<string, unknown>): Promise<unknown[]>
+  listArticles(
+    extraProperties?: Record<string, unknown>,
+    offset?: number,
+    limit?: number
+  ): Promise<unknown[]>
+  listAllArticles(extraProperties?: Record<string, unknown>, pageSize?: number): Promise<unknown[]>
   getArticle(id: number | string): Promise<Record<string, unknown>>
 }
 

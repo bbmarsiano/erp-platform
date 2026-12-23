@@ -39,7 +39,7 @@ class FakeBarsyClient implements BarsyCatalogueClient {
   getCalls: number[] = []
   failOnGetArticleId: number | null = null
 
-  async listArticles(): Promise<FakeArticle[]> {
+  async listAllArticles(): Promise<FakeArticle[]> {
     this.listCalls += 1
     return this.articles.map((article) => ({ ...article }))
   }
@@ -644,6 +644,41 @@ describe('Barsy catalogue sync', () => {
     expect(saved.status).toBe('FAILED')
     expect(saved.error).toMatch(/RUNNING/)
     expect(saved.finishedAt).not.toBeNull()
+  })
+
+  it('syncs every in-scope article across more than one Barsy page and reports none as missing', async () => {
+    const { tenant, connection } = await setupConnection()
+    fake.articles = Array.from({ length: 1001 }, (_, index) => ({
+      article_id: 5000 + index,
+      article_name: `АРТИКУЛ ${index + 1}`,
+      current_price: 1,
+      amount_type_name_short: 'бр',
+      stream_name: PASTRY_STREAM,
+      composite: 0,
+      last_update: '2026-12-01 10:00:00',
+      code: null
+    }))
+    fake.recipes = new Map()
+
+    await prisma.product.createMany({
+      data: fake.articles.map((article) => ({
+        tenantId: tenant.id,
+        code: String(article.article_id),
+        name: article.article_name,
+        unit: 'бр.',
+        price: article.current_price,
+        category: PASTRY_STREAM,
+        isActive: true
+      }))
+    })
+
+    const run = asCompletedRun(await syncBarsyCatalogueConnection(connection, deps()))
+    expect(run.status).toBe('SUCCESS')
+    expect(run.productsCreated).toBe(0)
+    expect(await prisma.product.count({ where: { tenantId: tenant.id } })).toBe(1001)
+
+    const changes = run.changes as SyncChange[]
+    expect(changes.some((change) => change.type === 'products_missing_in_barsy')).toBe(false)
   })
 
   it('skips a second sync when a RUNNING row already exists and does not create another run', async () => {

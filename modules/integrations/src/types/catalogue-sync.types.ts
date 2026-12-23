@@ -6,7 +6,7 @@ export const MAX_SYNC_CHANGES = 500
 export const MISSING_PRODUCTS_SAMPLE_LIMIT = 20
 
 export type BarsyCatalogueClient = {
-  listArticles(extraProperties?: Record<string, unknown>): Promise<unknown[]>
+  listAllArticles(extraProperties?: Record<string, unknown>, pageSize?: number): Promise<unknown[]>
   getArticle(id: number | string): Promise<Record<string, unknown>>
 }
 

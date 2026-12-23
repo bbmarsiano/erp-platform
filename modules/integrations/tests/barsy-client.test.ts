@@ -64,6 +64,86 @@ describe('BarsyClient', () => {
     })
   })
 
+  it('sends offset and limit on Articles_getlist when requested', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse([]))
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await client.listArticles({ common: 'all' }, 1000, 1000)
+    const [, init] = fetchFn.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toEqual({
+      extra_properties: { common: 'all' },
+      offset: 1000,
+      limit: 1000
+    })
+  })
+
+  it('walks two full pages and one short page and returns every article', async () => {
+    const pageSize = 2
+    const pages = [
+      [{ article_id: 1 }, { article_id: 2 }],
+      [{ article_id: 3 }, { article_id: 4 }],
+      [{ article_id: 5 }]
+    ]
+    const fetchFn = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { offset: number; limit: number }
+      const pageIndex = body.offset / pageSize
+      return jsonResponse(pages[pageIndex] ?? [])
+    })
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await expect(client.listAllArticles({ common: 'all' }, pageSize)).resolves.toEqual([
+      { article_id: 1 },
+      { article_id: 2 },
+      { article_id: 3 },
+      { article_id: 4 },
+      { article_id: 5 }
+    ])
+    expect(fetchFn).toHaveBeenCalledTimes(3)
+    expect(fetchFn.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)))).toEqual([
+      { extra_properties: { common: 'all' }, offset: 0, limit: 2 },
+      { extra_properties: { common: 'all' }, offset: 2, limit: 2 },
+      { extra_properties: { common: 'all' }, offset: 4, limit: 2 }
+    ])
+  })
+
+  it('stops after a single short page', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse([{ article_id: 11 }, { article_id: 12 }]))
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await expect(client.listAllArticles({ common: 'all' }, 1000)).resolves.toEqual([
+      { article_id: 11 },
+      { article_id: 12 }
+    ])
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    const [, init] = fetchFn.mock.calls[0] as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toEqual({
+      extra_properties: { common: 'all' },
+      offset: 0,
+      limit: 1000
+    })
+  })
+
+  it('returns no articles after an empty first page and makes one request', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse([]))
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await expect(client.listAllArticles({ common: 'all' }, 1000)).resolves.toEqual([])
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops with a clear error when the server ignores offset and repeats the same page', async () => {
+    const samePage = [{ article_id: 1827 }, { article_id: 2185 }]
+    const fetchFn = vi.fn(async () => jsonResponse(samePage))
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await expect(client.listAllArticles({ common: 'all' }, 2)).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(BarsyHttpError)
+      expect((error as BarsyHttpError).message).toMatch(/страницирането не се спазва/)
+      return true
+    })
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
   it('requests Articles_get with recipe extra_properties', async () => {
     const article = { article_id: 1827, recipe: [{ id: 2185, qty: 0.02 }] }
     const fetchFn = vi.fn(async () => jsonResponse(article))
