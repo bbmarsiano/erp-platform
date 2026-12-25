@@ -3,7 +3,7 @@
 **Enterprise Resource Planning Platform for Bulgarian SMEs**  
 Self-hosted, modular, Bulgarian-language ERP system.
 
-[![Version](https://img.shields.io/badge/version-0.9.1-blue)](https://github.com/bbmarsiano/erp-platform/releases/tag/v0.9.1)
+[![Version](https://img.shields.io/badge/version-0.9.2-blue)](https://github.com/bbmarsiano/erp-platform/releases/tag/v0.9.2)
 [![License](https://img.shields.io/badge/license-BSL-green)](./LICENSE)
 
 ## Модули
