@@ -6,6 +6,9 @@ interface ButtonProps {
   disabled?: boolean
   type?: 'button' | 'submit'
   icon?: React.ReactNode
+  as?: React.ElementType
+  to?: string
+  href?: string
 }
 
 const variants = {
@@ -47,15 +50,21 @@ export function Button({
   size = 'md',
   disabled,
   type = 'button',
-  icon
+  icon,
+  as,
+  to,
+  href
 }: ButtonProps) {
   const v = variants[variant]
   const s = sizes[size]
+  const Comp = as ?? 'button'
+  const isNativeButton = Comp === 'button'
   return (
-    <button
-      type={type}
+    <Comp
+      {...(isNativeButton ? { type, disabled } : {})}
+      {...(to ? { to } : {})}
+      {...(href ? { href } : {})}
       onClick={onClick}
-      disabled={disabled}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -70,11 +79,12 @@ export function Button({
         borderRadius: 8,
         boxShadow: v.shadow,
         cursor: disabled ? 'not-allowed' : 'pointer',
-        transition: 'all 0.15s'
+        transition: 'all 0.15s',
+        textDecoration: 'none'
       }}
     >
       {icon}
       {children}
-    </button>
+    </Comp>
   )
 }

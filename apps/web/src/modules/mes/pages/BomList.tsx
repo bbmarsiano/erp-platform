@@ -137,7 +137,9 @@ export default function BomList() {
                 <td style={{ padding: '12px 16px', fontSize: 13 }}>{row.versionCount}</td>
                 <td style={{ padding: '12px 16px', fontSize: 13 }}>{row.componentCount}</td>
                 <td style={{ padding: '12px 16px', fontSize: 13 }}>
-                  <Link to={`/mes/bom/${row.productId}`}>Преглед</Link>
+                  <Button as={Link} to={`/mes/bom/${row.productId}`} variant="secondary" size="sm">
+                    Преглед
+                  </Button>
                 </td>
               </tr>
             ))}

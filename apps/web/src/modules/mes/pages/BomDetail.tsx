@@ -134,8 +134,23 @@ export default function BomDetail() {
         </table>
 
         {canWriteBom ? (
-          <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 120px 100px 1fr auto', gap: 8, alignItems: 'end' }}>
-            <select value={form.componentId} onChange={(e) => setForm({ ...form, componentId: e.target.value })} style={{ padding: 8 }}>
+          <div
+            style={{
+              marginTop: 12,
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              alignItems: 'flex-end',
+              width: '100%',
+              maxWidth: '100%',
+              minWidth: 0
+            }}
+          >
+            <select
+              value={form.componentId}
+              onChange={(e) => setForm({ ...form, componentId: e.target.value })}
+              style={{ padding: 8, flex: '2 1 12rem', minWidth: 0, maxWidth: '100%', width: '100%', boxSizing: 'border-box' }}
+            >
               <option value="">Изберете компонент</option>
               {products.map((p: any) => (
                 <option key={p.id} value={p.id}>
@@ -143,10 +158,27 @@ export default function BomDetail() {
                 </option>
               ))}
             </select>
-            <input type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })} style={{ padding: 8 }} />
-            <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="М.Е." style={{ padding: 8 }} />
-            <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Бележка" style={{ padding: 8 }} />
-            <Button onClick={onAdd} disabled={!bom?.id}>Добави компонент</Button>
+            <input
+              type="number"
+              value={form.quantity}
+              onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
+              style={{ padding: 8, flex: '1 1 6rem', minWidth: 0, maxWidth: '100%', width: '100%', boxSizing: 'border-box' }}
+            />
+            <input
+              value={form.unit}
+              onChange={(e) => setForm({ ...form, unit: e.target.value })}
+              placeholder="М.Е."
+              style={{ padding: 8, flex: '1 1 5rem', minWidth: 0, maxWidth: '100%', width: '100%', boxSizing: 'border-box' }}
+            />
+            <input
+              value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+              placeholder="Бележка"
+              style={{ padding: 8, flex: '2 1 10rem', minWidth: 0, maxWidth: '100%', width: '100%', boxSizing: 'border-box' }}
+            />
+            <div style={{ flex: '0 0 auto', marginLeft: 'auto' }}>
+              <Button onClick={onAdd} disabled={!bom?.id}>Добави компонент</Button>
+            </div>
           </div>
         ) : null}
       </div>
