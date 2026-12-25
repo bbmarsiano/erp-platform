@@ -39,7 +39,7 @@ const statusRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         lastSuccessAt: connection.lastSuccessAt,
         lastRunStatus: lastRun?.status ?? null,
         lastRunAt: lastRun?.startedAt ?? null,
-        running: job?.running ?? false,
+        running: lastRun?.status === 'RUNNING' || (job?.running ?? false),
         nextRunAt: job?.nextRunAt ?? null
       })
     }

@@ -94,12 +94,19 @@ export const useTestIntegrationConnection = () =>
     mutationFn: (id: string) => api.post(`/api/integrations/connections/${id}/test`).then((r) => r.data.data)
   })
 
+export type IntegrationSyncStart = {
+  id: string
+  alreadyRunning: boolean
+}
+
 export const useSyncIntegrationConnection = () => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api.post(`/api/integrations/connections/${id}/sync`).then((r) => r.data.data),
+    mutationFn: (id: string) =>
+      api.post(`/api/integrations/connections/${id}/sync`).then((r) => r.data.data as IntegrationSyncStart),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['integrations'] })
+      void qc.invalidateQueries({ queryKey: ['integrations', 'status'] })
+      void qc.invalidateQueries({ queryKey: ['integrations', 'runs'] })
     }
   })
 }
@@ -114,11 +121,20 @@ export const useIntegrationRuns = (page: number, limit = 20) =>
       }))
   })
 
-export const useIntegrationRun = (id: string) =>
+export const useIntegrationRun = (
+  id: string,
+  options?: {
+    refetchInterval?:
+      | number
+      | false
+      | ((query: { state: { data?: IntegrationRun } }) => number | false | undefined)
+  }
+) =>
   useQuery({
     queryKey: ['integrations', 'runs', id],
     queryFn: () => api.get(`/api/integrations/runs/${id}`).then((r) => r.data.data as IntegrationRun),
-    enabled: Boolean(id)
+    enabled: Boolean(id),
+    refetchInterval: options?.refetchInterval
   })
 
 export const useIntegrationProducts = () =>

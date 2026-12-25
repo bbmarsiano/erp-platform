@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button, Card, FormField, FormRow, Input, PageHeader, Select, StatusBadge } from '../../../components/ui'
 import {
   useIntegrationConnections,
+  useIntegrationRun,
   useIntegrationStatus,
   useSaveIntegrationConnection,
   useSyncIntegrationConnection,
@@ -11,6 +13,8 @@ import {
 import { formatDate, readableApiError, runStatusMap } from '../integrationsUi'
 
 const DEFAULT_STREAM = 'СЛАДКАРСКИ ЦЕХ'
+const SYNC_POLL_INTERVAL_MS = 3000
+const SYNC_POLL_TIMEOUT_MS = 10 * 60 * 1000
 
 function StatCard({ title, value }: { title: string; value: React.ReactNode }) {
   return (
@@ -41,6 +45,30 @@ function StatCard({ title, value }: { title: string; value: React.ReactNode }) {
   )
 }
 
+function formatSyncSuccessMessage(run: {
+  productsCreated: number
+  productsUpdated: number
+  recipesCreated: number
+  recipeVersionsCreated: number
+  skippedCount: number
+}): string {
+  const parts = [
+    run.productsCreated > 0 ? `Нови продукти: ${run.productsCreated}` : null,
+    run.productsUpdated > 0 ? `обновени: ${run.productsUpdated}` : null,
+    run.recipesCreated > 0 ? `нови рецепти: ${run.recipesCreated}` : null,
+    run.recipeVersionsCreated > 0 ? `нови версии: ${run.recipeVersionsCreated}` : null,
+    run.skippedCount > 0 ? `пропуснати: ${run.skippedCount}` : null
+  ].filter((part): part is string => Boolean(part))
+
+  if (parts.length === 0) {
+    return 'Синхронизацията завърши.'
+  }
+
+  const [first, ...rest] = parts
+  const listed = [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(', ')
+  return `Синхронизацията завърши. ${listed}.`
+}
+
 function parseMissingRights(rights: string): string[] {
   const cleaned = rights.replace(/^[\s\S]*?Нужни права:\s*/i, '').trim() || rights.trim()
   const parts = cleaned
@@ -61,6 +89,7 @@ function readStreams(settings: unknown): string[] {
 }
 
 export default function IntegrationSettings() {
+  const queryClient = useQueryClient()
   const statusQuery = useIntegrationStatus()
   const connectionsQuery = useIntegrationConnections()
   const saveConnection = useSaveIntegrationConnection()
@@ -82,6 +111,17 @@ export default function IntegrationSettings() {
   const [missingRights, setMissingRights] = useState<string[]>([])
   const [actionMessage, setActionMessage] = useState('')
   const [actionError, setActionError] = useState('')
+  const [trackedRunId, setTrackedRunId] = useState('')
+  const [pollStartedAt, setPollStartedAt] = useState<number | null>(null)
+  const [pollTimedOut, setPollTimedOut] = useState(false)
+  const trackedRunQuery = useIntegrationRun(trackedRunId, {
+    refetchInterval: (query) => {
+      if (!trackedRunId || pollTimedOut) return false
+      const status = query.state.data?.status
+      if (status && status !== 'RUNNING') return false
+      return SYNC_POLL_INTERVAL_MS
+    }
+  })
 
   useEffect(() => {
     if (!connection) return
@@ -146,18 +186,55 @@ export default function IntegrationSettings() {
     }
   }
 
+  useEffect(() => {
+    if (!trackedRunId || !pollStartedAt || pollTimedOut) return
+    const remaining = SYNC_POLL_TIMEOUT_MS - (Date.now() - pollStartedAt)
+    const timer = window.setTimeout(() => {
+      setPollTimedOut(true)
+      setActionError('')
+      setActionMessage('Синхронизацията продължава. Състоянието се вижда в журнала.')
+    }, Math.max(0, remaining))
+    return () => window.clearTimeout(timer)
+  }, [trackedRunId, pollStartedAt, pollTimedOut])
+
+  useEffect(() => {
+    const run = trackedRunQuery.data
+    if (!trackedRunId || !run || pollTimedOut) return
+    if (run.status === 'RUNNING') {
+      setActionError('')
+      setActionMessage('Синхронизацията е в ход.')
+      return
+    }
+
+    setTrackedRunId('')
+    setPollStartedAt(null)
+    void queryClient.invalidateQueries({ queryKey: ['integrations'] })
+
+    if (run.status === 'SUCCESS') {
+      setActionError('')
+      setActionMessage(formatSyncSuccessMessage(run))
+      return
+    }
+
+    setActionMessage('')
+    setActionError(run.error?.trim() || 'Синхронизацията не успя.')
+  }, [trackedRunId, trackedRunQuery.data, pollTimedOut, queryClient])
+
   const onSync = async () => {
     if (!connection) return
     setActionError('')
     setActionMessage('')
+    setPollTimedOut(false)
     try {
-      await syncConnection.mutateAsync(connection.id)
-      setActionMessage('Синхронизацията завърши.')
+      const started = await syncConnection.mutateAsync(connection.id)
+      setTrackedRunId(started.id)
+      setPollStartedAt(Date.now())
+      setActionMessage(
+        started.alreadyRunning ? 'Синхронизация вече тече. Следя текущото пускане.' : 'Синхронизацията е в ход.'
+      )
     } catch (error: any) {
-      if (error?.response?.status === 409) {
-        setActionMessage('Синхронизация вече тече. Новото пускане е пропуснато.')
-        return
-      }
+      setTrackedRunId('')
+      setPollStartedAt(null)
       setActionError(readableApiError(error, 'Синхронизацията не успя.'))
     }
   }
@@ -274,7 +351,17 @@ export default function IntegrationSettings() {
               </Button>
             </div>
 
-            {actionMessage ? <div style={{ color: '#166534', fontSize: 13, marginTop: 12 }}>{actionMessage}</div> : null}
+            {actionMessage ? (
+              <div style={{ color: '#166534', fontSize: 13, marginTop: 12 }}>
+                {actionMessage}
+                {pollTimedOut ? (
+                  <>
+                    {' '}
+                    <Link to="/integrations/runs">Към журнала</Link>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             {actionError ? <div style={{ color: '#b91c1c', fontSize: 13, marginTop: 12 }}>{actionError}</div> : null}
             {missingRights.length > 0 ? (
               <div style={{ marginTop: 12, padding: 12, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8 }}>

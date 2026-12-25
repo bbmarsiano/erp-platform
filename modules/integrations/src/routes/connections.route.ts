@@ -7,16 +7,15 @@ import {
   validateCronExpression
 } from '@dflow/core'
 import { prisma } from '@dflow/db'
-import type { IntegrationSyncRun } from '@prisma/client'
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
 import { createBarsyClient } from '../clients/barsy-client.factory'
 import { BarsyPermissionError } from '../errors/barsy.errors'
-import { isCatalogueSyncSkipped } from '../services/catalogue-sync.service'
-import type { CatalogueSyncSkipped } from '../types/catalogue-sync.types'
+import {
+  beginBarsyCatalogueSyncRun,
+  executeBarsyCatalogueSyncRunInBackground
+} from '../services/catalogue-sync.service'
 import { decryptSecret, encryptSecret } from '../services/secret-encryption.service'
 import {
-  connectionJobName,
-  getIntegrationsScheduler,
   registerConnectionJob,
   unregisterConnectionJob
 } from '../services/scheduler-jobs.service'
@@ -232,38 +231,17 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
         .send(createErrorResponse('Връзката е неактивна и синхронизацията не може да бъде пусната.', 'CONNECTION_INACTIVE', 400))
     }
 
-    const result = await getIntegrationsScheduler().runNow(connectionJobName(connection.id))
-    if (result.skipped) {
-      return reply
-        .status(409)
-        .send(
-          createErrorResponse(
-            'Синхронизацията вече тече и новото пускане е пропуснато.',
-            'SYNC_SKIPPED',
-            409
-          )
-        )
+    const started = await beginBarsyCatalogueSyncRun(connection)
+    if (!started.alreadyRunning) {
+      executeBarsyCatalogueSyncRunInBackground(connection, started.run, request.log)
     }
-    if (!result.ok) {
-      const message = result.error instanceof Error ? result.error.message : String(result.error)
-      return reply.status(502).send(createErrorResponse(message, 'SYNC_FAILED', 502))
-    }
-    if (
-      result.value &&
-      typeof result.value === 'object' &&
-      isCatalogueSyncSkipped(result.value as IntegrationSyncRun | CatalogueSyncSkipped)
-    ) {
-      return reply
-        .status(409)
-        .send(
-          createErrorResponse(
-            'Синхронизацията вече тече и новото пускане е пропуснато.',
-            'SYNC_SKIPPED',
-            409
-          )
-        )
-    }
-    return createSuccessResponse(result.value)
+
+    return reply.status(202).send(
+      createSuccessResponse({
+        id: started.alreadyRunning ? started.runId : started.run.id,
+        alreadyRunning: started.alreadyRunning
+      })
+    )
   })
 }
 

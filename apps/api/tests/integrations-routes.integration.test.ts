@@ -213,7 +213,7 @@ describe('Integrations routes', () => {
     expect(response.json().rights).toContain('Articles_getlist')
   })
 
-  it('skips /sync when the scheduled job is already running', async () => {
+  it('returns the current run when /sync is started while a run is already in progress', async () => {
     const fixture = await createFixture()
     const created = await createConnection(fixture.adminToken)
     const connectionId = created.json().data.id as string
@@ -231,13 +231,13 @@ describe('Integrations routes', () => {
       return jsonResponse(1)
     }) as typeof fetch
 
-    const first = app.inject({
+    const first = await app.inject({
       method: 'POST',
       url: `/api/integrations/connections/${connectionId}/sync`,
       headers: authHeader(fixture.adminToken)
     })
-
-    await viWaitForRunning(app, connectionId)
+    expect(first.statusCode).toBe(202)
+    const runId = first.json().data.id as string
 
     const second = await app.inject({
       method: 'POST',
@@ -245,12 +245,13 @@ describe('Integrations routes', () => {
       headers: authHeader(fixture.adminToken)
     })
 
-    expect(second.statusCode).toBe(409)
-    expect(second.json().error).toMatch(/пропуснато/)
+    expect(second.statusCode).toBe(202)
+    expect(second.json().data.id).toBe(runId)
+    expect(second.json().data.alreadyRunning).toBe(true)
+    expect(await prisma.integrationSyncRun.count({ where: { connectionId } })).toBe(1)
 
     release()
-    const firstResult = await first
-    expect(firstResult.statusCode).toBe(200)
+    await waitForRunToFinish(runId)
   })
 
   it('reports the number of products whose newest recipe version is inactive', async () => {
@@ -364,14 +365,14 @@ describe('Integrations routes', () => {
   })
 })
 
-async function viWaitForRunning(app: FastifyInstance, connectionId: string): Promise<void> {
-  const jobName = `integrations:barsy:${connectionId}`
+async function waitForRunToFinish(runId: string): Promise<void> {
   const started = Date.now()
-  while (Date.now() - started < 2000) {
-    if (app.scheduler.status().find((job) => job.name === jobName)?.running) {
+  while (Date.now() - started < 5000) {
+    const run = await prisma.integrationSyncRun.findUnique({ where: { id: runId } })
+    if (run && run.status !== 'RUNNING') {
       return
     }
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  throw new Error('Timed out waiting for sync job to start')
+  throw new Error('Timed out waiting for sync run to finish')
 }

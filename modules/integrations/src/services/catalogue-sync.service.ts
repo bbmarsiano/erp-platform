@@ -447,10 +447,88 @@ export function isCatalogueSyncSkipped(
   return 'skipped' in result && result.skipped === true
 }
 
-export async function syncBarsyCatalogueConnection(
+export type CatalogueSyncStart =
+  | { alreadyRunning: true; runId: string }
+  | { alreadyRunning: false; run: IntegrationSyncRun }
+
+export type CatalogueSyncLogger = {
+  error: (...args: unknown[]) => void
+}
+
+const beginLocks = new Map<string, Promise<void>>()
+
+async function withConnectionBeginLock<T>(connectionId: string, work: () => Promise<T>): Promise<T> {
+  const previous = beginLocks.get(connectionId) ?? Promise.resolve()
+  let release!: () => void
+  const current = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const chained = previous.then(() => current)
+  beginLocks.set(connectionId, chained)
+  await previous
+  try {
+    return await work()
+  } finally {
+    release()
+    if (beginLocks.get(connectionId) === chained) {
+      beginLocks.delete(connectionId)
+    }
+  }
+}
+
+export async function beginBarsyCatalogueSyncRun(
+  connection: IntegrationConnection
+): Promise<CatalogueSyncStart> {
+  return withConnectionBeginLock(connection.id, async () => {
+    const running = await prisma.integrationSyncRun.findFirst({
+      where: { connectionId: connection.id, status: 'RUNNING' },
+      select: { id: true }
+    })
+    if (running) {
+      return { alreadyRunning: true, runId: running.id }
+    }
+
+    const run = await prisma.integrationSyncRun.create({
+      data: {
+        connectionId: connection.id,
+        tenantId: connection.tenantId,
+        kind: CATALOGUE_SYNC_KIND,
+        status: 'RUNNING'
+      }
+    })
+    return { alreadyRunning: false, run }
+  })
+}
+
+async function failRunningSyncRun(runId: string, error: unknown, secrets: string[]): Promise<void> {
+  const current = await prisma.integrationSyncRun.findUnique({
+    where: { id: runId },
+    select: { status: true }
+  })
+  if (current?.status !== 'RUNNING') {
+    return
+  }
+  const raw = error instanceof Error ? error.message : String(error)
+  await persistRun(
+    runId,
+    'FAILED',
+    {
+      productsCreated: 0,
+      productsUpdated: 0,
+      recipesCreated: 0,
+      recipeVersionsCreated: 0,
+      skippedCount: 0,
+      changes: []
+    },
+    sanitizeText(raw, secrets)
+  )
+}
+
+export async function executeBarsyCatalogueSyncRun(
   connection: IntegrationConnection,
+  run: IntegrationSyncRun,
   deps: CatalogueSyncDeps = {}
-): Promise<IntegrationSyncRun | CatalogueSyncSkipped> {
+): Promise<IntegrationSyncRun> {
   const now = deps.now ?? (() => new Date())
   const createClient = deps.createBarsyClient ?? defaultCreateClient
   const settings = parseSettings(connection.settings)
@@ -464,23 +542,6 @@ export async function syncBarsyCatalogueConnection(
     skippedCount: 0,
     changes: []
   }
-
-  const running = await prisma.integrationSyncRun.findFirst({
-    where: { connectionId: connection.id, status: 'RUNNING' },
-    select: { id: true }
-  })
-  if (running) {
-    return { skipped: true, runningRunId: running.id }
-  }
-
-  const run = await prisma.integrationSyncRun.create({
-    data: {
-      connectionId: connection.id,
-      tenantId: connection.tenantId,
-      kind: CATALOGUE_SYNC_KIND,
-      status: 'RUNNING'
-    }
-  })
 
   try {
     const password = decryptSecret(connection.secretCipher)
@@ -582,6 +643,39 @@ export async function syncBarsyCatalogueConnection(
     const raw = error instanceof Error ? error.message : String(error)
     return persistRun(run.id, 'FAILED', state, sanitizeText(raw, secrets))
   }
+}
+
+export function executeBarsyCatalogueSyncRunInBackground(
+  connection: IntegrationConnection,
+  run: IntegrationSyncRun,
+  logger: CatalogueSyncLogger = console,
+  deps: CatalogueSyncDeps = {}
+): void {
+  void executeBarsyCatalogueSyncRun(connection, run, deps).catch(async (error) => {
+    logger.error(
+      { err: error, connectionId: connection.id, runId: run.id },
+      'Фоновата синхронизация с Barsy завърши с необработена грешка'
+    )
+    try {
+      await failRunningSyncRun(run.id, error, [connection.secretCipher])
+    } catch (persistError) {
+      logger.error(
+        { err: persistError, connectionId: connection.id, runId: run.id },
+        'Неуспешен запис на FAILED след грешка във фоновата синхронизация'
+      )
+    }
+  })
+}
+
+export async function syncBarsyCatalogueConnection(
+  connection: IntegrationConnection,
+  deps: CatalogueSyncDeps = {}
+): Promise<IntegrationSyncRun | CatalogueSyncSkipped> {
+  const started = await beginBarsyCatalogueSyncRun(connection)
+  if (started.alreadyRunning) {
+    return { skipped: true, runningRunId: started.runId }
+  }
+  return executeBarsyCatalogueSyncRun(connection, started.run, deps)
 }
 
 export async function syncActiveBarsyCatalogues(
