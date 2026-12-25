@@ -49,7 +49,11 @@ const locationsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       }
       const updated = await prisma.location.update({
         where: { id: params.id },
-        data: body
+        data: {
+          ...(typeof body.name === 'string' ? { name: body.name } : {}),
+          ...(typeof body.zone === 'string' ? { zone: body.zone } : {}),
+          ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {})
+        }
       })
       return createSuccessResponse(updated)
     }

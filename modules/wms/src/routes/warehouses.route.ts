@@ -83,7 +83,11 @@ const warehousesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => 
       const body = request.body as { name?: string; address?: string; isActive?: boolean }
       const updated = await prisma.warehouse.updateMany({
         where: { id: params.id, tenantId: request.user.tenantId },
-        data: body
+        data: {
+          ...(typeof body.name === 'string' ? { name: body.name } : {}),
+          ...(typeof body.address === 'string' ? { address: body.address } : {}),
+          ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {})
+        }
       })
       if (updated.count === 0) {
         return reply.status(404).send(createErrorResponse('Warehouse not found', 'WAREHOUSE_NOT_FOUND', 404))
