@@ -75,30 +75,35 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       schedule: string
       retentionDays: number
       targetType: 'LOCAL' | 'NETWORK' | 'S3'
-      targetPath: string
+      targetPath: string | null
       isActive: boolean
       isEncrypted: boolean
+      tenantId: string
     }>
 
     const existing = await prisma.backupPolicy.findFirst({
       where: { id: params.id, tenantId: request.user.tenantId }
     })
     if (!existing) {
-      return reply.status(404).send(createErrorResponse('Policy not found', 'POLICY_NOT_FOUND', 404))
+      return reply.status(404).send(createErrorResponse('Политиката не е намерена.', 'POLICY_NOT_FOUND', 404))
+    }
+
+    const nextSchedule =
+      body.schedule !== undefined ? (typeof body.schedule === 'string' ? body.schedule.trim() : '') : existing.schedule
+    if (body.schedule !== undefined) {
+      const cronError = invalidCronMessage(nextSchedule)
+      if (cronError) {
+        return reply.status(400).send(createErrorResponse(cronError, 'BACKUP_SCHEDULE_INVALID', 400))
+      }
     }
 
     const targetType = body.targetType ?? existing.targetType
     const targetPath =
-      body.targetPath !== undefined ? body.targetPath.trim() || null : existing.targetPath
-
-    if (body.schedule !== undefined) {
-      const schedule = typeof body.schedule === 'string' ? body.schedule.trim() : ''
-      const cronError = invalidCronMessage(schedule)
-      if (cronError) {
-        return reply.status(400).send(createErrorResponse(cronError, 'BACKUP_SCHEDULE_INVALID', 400))
-      }
-      body.schedule = schedule
-    }
+      body.targetPath !== undefined
+        ? typeof body.targetPath === 'string'
+          ? body.targetPath.trim() || null
+          : null
+        : existing.targetPath
 
     if (body.targetPath !== undefined || body.targetType !== undefined) {
       try {
@@ -109,22 +114,21 @@ const policiesRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       }
     }
 
-    const updated = await prisma.backupPolicy.updateMany({
-      where: { id: params.id, tenantId: request.user.tenantId },
+    const policy = await prisma.backupPolicy.update({
+      where: { id: existing.id },
       data: {
-        ...body,
-        ...(body.targetPath !== undefined ? { targetPath } : {})
+        ...(typeof body.name === 'string' ? { name: body.name } : {}),
+        ...(body.schedule !== undefined ? { schedule: nextSchedule } : {}),
+        ...(typeof body.retentionDays === 'number' ? { retentionDays: body.retentionDays } : {}),
+        ...(body.targetType !== undefined ? { targetType } : {}),
+        ...(body.targetPath !== undefined ? { targetPath } : {}),
+        ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
+        ...(typeof body.isEncrypted === 'boolean' ? { isEncrypted: body.isEncrypted } : {})
       }
     })
-    if (!updated.count) return reply.status(404).send(createErrorResponse('Policy not found', 'POLICY_NOT_FOUND', 404))
 
-    const policy = await prisma.backupPolicy.findFirst({
-      where: { id: params.id, tenantId: request.user.tenantId }
-    })
-    if (policy) {
-      await registerPolicyJob(policy)
-    }
-    return createSuccessResponse({ updated: true })
+    await registerPolicyJob(policy)
+    return createSuccessResponse(policy)
   })
 
   fastify.delete('/policies/:id', { preHandler: [authenticate] }, async (request, reply) => {

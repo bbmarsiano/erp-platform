@@ -17,17 +17,29 @@ export const useBackupStatus = () =>
     refetchInterval: 30_000
   })
 
+export type BackupPolicyPayload = {
+  name: string
+  schedule: string
+  retentionDays?: number
+  targetType?: 'LOCAL' | 'NETWORK' | 'S3'
+  targetPath?: string
+  isEncrypted?: boolean
+  isActive?: boolean
+}
+
 export const useCreateBackupPolicy = () => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: {
-      name: string
-      schedule: string
-      retentionDays?: number
-      targetType?: 'LOCAL' | 'NETWORK' | 'S3'
-      targetPath?: string
-      isEncrypted?: boolean
-    }) => api.post('/api/backup/policies', data).then((r) => r.data.data),
+    mutationFn: (data: BackupPolicyPayload) => api.post('/api/backup/policies', data).then((r) => r.data.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['backup', 'policies'] })
+  })
+}
+
+export const useUpdateBackupPolicy = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...data }: BackupPolicyPayload & { id: string }) =>
+      api.put(`/api/backup/policies/${id}`, data).then((r) => r.data.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['backup', 'policies'] })
   })
 }

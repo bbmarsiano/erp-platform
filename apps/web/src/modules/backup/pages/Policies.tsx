@@ -1,8 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Loader } from 'lucide-react'
 import { Button, Card, FormField, FormRow, Input, PageHeader, Select, StatusBadge } from '../../../components/ui'
 import { useToastStore } from '../../../store/toast.store'
-import { useBackupPolicies, useCreateBackupPolicy, useRunPolicy } from '../hooks/useBackup'
+import {
+  useBackupPolicies,
+  useCreateBackupPolicy,
+  useRunPolicy,
+  useUpdateBackupPolicy
+} from '../hooks/useBackup'
 import {
   backupTableRowStyle,
   backupTableTdStyle,
@@ -12,49 +17,171 @@ import {
 
 const PATH_HINT_ABSOLUTE =
   'Пътят трябва да е абсолютен (да започва с /). Празно поле — системна директория по подразбиране.'
+const INVALID_SCHEDULE_MESSAGE = 'Невалиден график. Проверете cron израза.'
+const STOP_CONFIRM_MS = 10000
+const STOP_CONFIRM_MESSAGE =
+  'Политиката ще спре и няма да се правят автоматични архиви, докато не я включите отново.'
+
+type PolicyFormState = {
+  name: string
+  schedule: string
+  retentionDays: number
+  targetType: 'LOCAL' | 'NETWORK' | 'S3'
+  targetPath: string
+  isEncrypted: boolean
+}
+
+type BackupPolicyRow = {
+  id: string
+  name: string
+  schedule: string
+  retentionDays: number
+  targetType: 'LOCAL' | 'NETWORK' | 'S3'
+  targetPath: string | null
+  isEncrypted: boolean
+  isActive: boolean
+}
+
+const emptyForm = (): PolicyFormState => ({
+  name: '',
+  schedule: '0 2 * * *',
+  retentionDays: 30,
+  targetType: 'LOCAL',
+  targetPath: '',
+  isEncrypted: true
+})
+
+function readApiError(err: unknown): { status?: number; code?: string; message?: string } {
+  const apiErr = err as { response?: { status?: number; data?: { error?: string; code?: string } } }
+  return {
+    status: apiErr?.response?.status,
+    code: apiErr?.response?.data?.code,
+    message: apiErr?.response?.data?.error
+  }
+}
 
 export default function Policies() {
   const policies = useBackupPolicies()
   const createPolicy = useCreateBackupPolicy()
+  const updatePolicy = useUpdateBackupPolicy()
   const runPolicy = useRunPolicy()
   const showToast = useToastStore((s) => s.show)
   const [showForm, setShowForm] = useState(false)
+  const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null)
   const [runningPolicyId, setRunningPolicyId] = useState<string | null>(null)
+  const [togglingPolicyId, setTogglingPolicyId] = useState<string | null>(null)
+  const [confirmingStopId, setConfirmingStopId] = useState<string | null>(null)
   const [disabledPolicyIds, setDisabledPolicyIds] = useState<Set<string>>(new Set())
   const [pathError, setPathError] = useState<string | null>(null)
-  const [form, setForm] = useState({
-    name: '',
-    schedule: '0 2 * * *',
-    retentionDays: 30,
-    targetType: 'LOCAL' as 'LOCAL' | 'NETWORK' | 'S3',
-    targetPath: '',
-    isEncrypted: true
-  })
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
+  const [form, setForm] = useState<PolicyFormState>(emptyForm)
 
-  const onCreate = async () => {
-    if (!form.name || !form.schedule) return
+  const resetForm = () => {
+    setShowForm(false)
+    setEditingPolicyId(null)
     setPathError(null)
-    try {
-      await createPolicy.mutateAsync(form)
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { status?: number; data?: { error?: string } } }
-      const message = apiErr?.response?.data?.error
-      if (apiErr?.response?.status === 400 && message) {
-        setPathError(message)
-        return
-      }
-      showToast(message ?? 'Грешка при създаване на политика', 'error')
+    setScheduleError(null)
+    setForm(emptyForm())
+  }
+
+  const applySaveError = (err: unknown, fallback: string) => {
+    const apiError = readApiError(err)
+    if (apiError.status === 400 && apiError.code === 'BACKUP_SCHEDULE_INVALID') {
+      setScheduleError(apiError.message?.trim() || INVALID_SCHEDULE_MESSAGE)
+      setPathError(null)
       return
     }
-    setShowForm(false)
+    if (apiError.status === 400 && apiError.message) {
+      setPathError(apiError.message)
+      setScheduleError(null)
+      return
+    }
+    showToast(apiError.message ?? fallback, 'error')
+  }
+
+  const onSave = async () => {
+    if (!form.name || !form.schedule) return
+    setPathError(null)
+    setScheduleError(null)
+    try {
+      if (editingPolicyId) {
+        await updatePolicy.mutateAsync({ id: editingPolicyId, ...form })
+      } else {
+        await createPolicy.mutateAsync(form)
+      }
+    } catch (err: unknown) {
+      applySaveError(err, editingPolicyId ? 'Грешка при запис на политиката' : 'Грешка при създаване на политика')
+      return
+    }
+    resetForm()
+  }
+
+  const startEdit = (policy: BackupPolicyRow) => {
+    setShowForm(true)
+    setEditingPolicyId(policy.id)
+    setPathError(null)
+    setScheduleError(null)
     setForm({
-      name: '',
-      schedule: '0 2 * * *',
-      retentionDays: 30,
-      targetType: 'LOCAL',
-      targetPath: '',
-      isEncrypted: true
+      name: policy.name,
+      schedule: policy.schedule,
+      retentionDays: policy.retentionDays,
+      targetType: policy.targetType,
+      targetPath: policy.targetPath ?? '',
+      isEncrypted: policy.isEncrypted
     })
+  }
+
+  useEffect(() => {
+    if (!confirmingStopId) return
+    const timer = window.setTimeout(() => setConfirmingStopId(null), STOP_CONFIRM_MS)
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('[data-stop-confirm]')) return
+      setConfirmingStopId(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('mousedown', onPointerDown)
+    }
+  }, [confirmingStopId])
+
+  const handleToggleActive = useCallback(
+    async (policy: BackupPolicyRow) => {
+      setConfirmingStopId(null)
+      setTogglingPolicyId(policy.id)
+      try {
+        await updatePolicy.mutateAsync({
+          id: policy.id,
+          name: policy.name,
+          schedule: policy.schedule,
+          retentionDays: policy.retentionDays,
+          targetType: policy.targetType,
+          targetPath: policy.targetPath ?? '',
+          isEncrypted: policy.isEncrypted,
+          isActive: !policy.isActive
+        })
+        showToast(policy.isActive ? 'Политиката е спряна' : 'Политиката е включена', 'success')
+      } catch (err: unknown) {
+        const apiError = readApiError(err)
+        showToast(apiError.message ?? 'Грешка при смяна на състоянието на политиката', 'error')
+      } finally {
+        setTogglingPolicyId(null)
+      }
+    },
+    [showToast, updatePolicy]
+  )
+
+  const handleStopClick = (policy: BackupPolicyRow) => {
+    if (!policy.isActive) {
+      void handleToggleActive(policy)
+      return
+    }
+    if (confirmingStopId !== policy.id) {
+      setConfirmingStopId(policy.id)
+      return
+    }
+    void handleToggleActive(policy)
   }
 
   const handleRunPolicy = useCallback(
@@ -81,7 +208,8 @@ export default function Policies() {
     [runPolicy, showToast]
   )
 
-  const rows = (policies.data ?? []) as Array<any>
+  const rows = (policies.data ?? []) as BackupPolicyRow[]
+  const saving = createPolicy.isPending || updatePolicy.isPending
 
   return (
     <div style={{ padding: '28px 32px', maxWidth: 1400 }}>
@@ -99,6 +227,9 @@ export default function Policies() {
 
       {showForm ? (
         <Card style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 16 }}>
+            {editingPolicyId ? `Редакция на политика „${form.name}“` : 'Нова политика'}
+          </div>
           <FormRow columns={3}>
             <FormField label="Наименование" required>
               <Input
@@ -110,9 +241,15 @@ export default function Policies() {
             <FormField label="График (cron)" required>
               <Input
                 value={form.schedule}
-                onChange={(e) => setForm({ ...form, schedule: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, schedule: e.target.value })
+                  if (scheduleError) setScheduleError(null)
+                }}
                 placeholder="0 2 * * *"
               />
+              {scheduleError ? (
+                <div style={{ marginTop: 6, fontSize: 12, color: '#dc2626', fontWeight: 500 }}>{scheduleError}</div>
+              ) : null}
             </FormField>
             <FormField label="Задържане (дни)" required>
               <Input
@@ -123,7 +260,7 @@ export default function Policies() {
               />
             </FormField>
           </FormRow>
-          <FormRow columns={2}>
+          <FormRow columns={3}>
             <FormField label="Цел" required>
               <Select
                 value={form.targetType}
@@ -152,13 +289,22 @@ export default function Policies() {
                 <div style={{ marginTop: 6, fontSize: 12, color: '#6b7280' }}>{PATH_HINT_ABSOLUTE}</div>
               ) : null}
             </FormField>
+            <FormField label="Криптиране">
+              <Select
+                value={form.isEncrypted ? 'yes' : 'no'}
+                onChange={(e) => setForm({ ...form, isEncrypted: e.target.value === 'yes' })}
+              >
+                <option value="yes">Да</option>
+                <option value="no">Не</option>
+              </Select>
+            </FormField>
           </FormRow>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <Button variant="secondary" onClick={() => setShowForm(false)}>
+            <Button variant="secondary" onClick={resetForm}>
               Отказ
             </Button>
-            <Button onClick={onCreate} disabled={createPolicy.isPending}>
-              {createPolicy.isPending ? 'Запис...' : 'Създай'}
+            <Button onClick={onSave} disabled={saving}>
+              {saving ? 'Запис...' : editingPolicyId ? 'Запази' : 'Създай'}
             </Button>
           </div>
         </Card>
@@ -188,43 +334,80 @@ export default function Policies() {
               rows.map((p) => {
                 const isRunning = runningPolicyId === p.id
                 const isDisabled = disabledPolicyIds.has(p.id) || isRunning
+                const isToggling = togglingPolicyId === p.id
+                const isConfirmingStop = confirmingStopId === p.id
                 return (
                   <tr
                     key={p.id}
-                    style={backupTableRowStyle}
+                    style={{
+                      ...backupTableRowStyle,
+                      background: p.isActive ? 'transparent' : '#f3f4f6',
+                      opacity: p.isActive ? 1 : 0.78
+                    }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.background = '#f9fafb'
+                      e.currentTarget.style.background = p.isActive ? '#f9fafb' : '#e5e7eb'
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'transparent'
+                      e.currentTarget.style.background = p.isActive ? 'transparent' : '#f3f4f6'
                     }}
                   >
-                    <td style={{ ...backupTableTdStyle, fontWeight: 700 }}>{p.name}</td>
+                    <td style={{ ...backupTableTdStyle, fontWeight: 700, color: p.isActive ? '#0f172a' : '#6b7280' }}>
+                      {p.name}
+                    </td>
                     <td style={backupTableTdStyle}>{cronLabel(p.schedule)}</td>
                     <td style={backupTableTdStyle}>{p.retentionDays}</td>
                     <td style={backupTableTdStyle}>{p.targetType}</td>
                     <td style={backupTableTdStyle}>{p.isEncrypted ? 'Да' : 'Не'}</td>
                     <td style={backupTableTdStyle}>
                       <StatusBadge
-                        label={p.isActive ? 'Активна' : 'Неактивна'}
-                        bg={p.isActive ? '#dcfce7' : '#f3f4f6'}
-                        color={p.isActive ? '#166534' : '#6b7280'}
+                        label={p.isActive ? 'Активна' : 'Спряна'}
+                        bg={p.isActive ? '#dcfce7' : '#fee2e2'}
+                        color={p.isActive ? '#166534' : '#991b1b'}
                       />
                     </td>
                     <td style={backupTableTdStyle}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => handleRunPolicy(p.id)}
-                        disabled={isDisabled}
-                        icon={
-                          isRunning ? (
-                            <Loader size={14} style={{ animation: 'dflow-spin 1s linear infinite' }} />
-                          ) : undefined
-                        }
-                      >
-                        {isRunning ? 'Стартиране...' : 'Стартирай сега'}
-                      </Button>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => handleRunPolicy(p.id)}
+                          disabled={isDisabled}
+                          icon={
+                            isRunning ? (
+                              <Loader size={14} style={{ animation: 'dflow-spin 1s linear infinite' }} />
+                            ) : undefined
+                          }
+                        >
+                          {isRunning ? 'Стартиране...' : 'Стартирай сега'}
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={() => startEdit(p)}>
+                          Редактирай
+                        </Button>
+                        <span data-stop-confirm={isConfirmingStop ? 'true' : undefined}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleStopClick(p)}
+                            disabled={isToggling}
+                          >
+                            {isToggling
+                              ? 'Запис...'
+                              : isConfirmingStop
+                                ? 'Потвърди спиране'
+                                : p.isActive
+                                  ? 'Спри'
+                                  : 'Включи'}
+                          </Button>
+                        </span>
+                      </div>
+                      {isConfirmingStop ? (
+                        <div
+                          data-stop-confirm="true"
+                          style={{ marginTop: 8, fontSize: 12, color: '#991b1b', maxWidth: 280 }}
+                        >
+                          {STOP_CONFIRM_MESSAGE}
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                 )
