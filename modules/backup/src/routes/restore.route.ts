@@ -10,7 +10,11 @@ import { serializeBackupJob, serializeBackupJobs } from '../utils/serialize-job'
 const restoreRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   fastify.get('/restore/points', { preHandler: [authenticate], schema: { tags: ['BACKUP'] } }, async (request) => {
     const data = await prisma.backupJob.findMany({
-      where: { tenantId: request.user.tenantId, OR: [{ status: 'COMPLETED' }, { status: 'VERIFIED' }] },
+      where: {
+        tenantId: request.user.tenantId,
+        filePath: { not: null },
+        OR: [{ status: 'COMPLETED' }, { status: 'VERIFIED' }]
+      },
       include: { policy: true },
       orderBy: { createdAt: 'desc' }
     })
@@ -40,17 +44,15 @@ const restoreRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     }
 
     const note = body.note ?? formatRestoreTestNote(result)
-    const created = await prisma.backupJob.create({
+    const updated = await prisma.backupJob.update({
+      where: { id: source.id },
       data: {
-        tenantId: request.user.tenantId,
-        policyId: source.policyId,
-        status: 'VERIFIED',
         isVerified: true,
-        completedAt: new Date(),
         note
-      }
+      },
+      include: { policy: true }
     })
-    return createSuccessResponse(serializeBackupJob(created))
+    return createSuccessResponse(serializeBackupJob(updated))
   })
 }
 

@@ -127,9 +127,12 @@ sudo systemctl status postgresql
 sudo -u postgres psql
 
 # В psql конзолата изпълни:
-CREATE USER dflow WITH PASSWORD 'СМЕНИ_С_СИЛНА_ПАРОЛА';
+CREATE USER dflow WITH PASSWORD 'СМЕНИ_С_СИЛНА_ПАРОЛА' CREATEDB;
 CREATE DATABASE dflow_erp OWNER dflow;
 GRANT ALL PRIVILEGES ON DATABASE dflow_erp TO dflow;
+-- Нужно за теста на възстановяване: създава временна база.
+-- Ако потребителят вече съществува без CREATEDB:
+-- ALTER USER dflow CREATEDB;
 \q
 
 # Провери връзката

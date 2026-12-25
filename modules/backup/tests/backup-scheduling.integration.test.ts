@@ -1,6 +1,6 @@
 import { Scheduler } from '@dflow/core'
 import { prisma } from '@dflow/db'
-import { access, mkdtemp, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import {
   runBackupPolicyJob
 } from '../src/services/scheduler-jobs.service'
 import { cleanupBackupTenant } from './helpers/cleanup'
+import { ensureCompatiblePgDump } from './helpers/pg-dump'
 
 function uniqueSuffix(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -191,6 +192,8 @@ describe('Backup scheduling', () => {
         status: 'COMPLETED',
         completedAt,
         filePath,
+        sizeBytes: BigInt(15),
+        checksum: 'abc123',
         createdAt: completedAt
       }
     })
@@ -200,8 +203,58 @@ describe('Backup scheduling', () => {
     await expect(access(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
     const kept = await prisma.backupJob.findUnique({ where: { id: job.id } })
     expect(kept).not.toBeNull()
-    expect(kept?.filePath).toBe(filePath)
+    expect(kept?.filePath).toBeNull()
+    expect(kept?.sizeBytes).toBe(BigInt(15))
+    expect(kept?.checksum).toBe('abc123')
+    expect(kept?.completedAt?.toISOString()).toBe(completedAt.toISOString())
     expect(kept?.status).toBe('COMPLETED')
+    expect(kept?.note).toMatch(/изтрит по изтекъл срок/)
+  })
+
+  it('creates the backup file with mode 600', async () => {
+    vi.restoreAllMocks()
+    const restorePgDumpPath = await ensureCompatiblePgDump()
+    const originalKey = process.env.BACKUP_ENCRYPTION_KEY
+    process.env.BACKUP_ENCRYPTION_KEY = 'a'.repeat(64)
+
+    const dir = await mkdtemp(join(tmpdir(), 'dflow-backup-mode-'))
+    const { policy } = await createPolicy({ targetPath: dir, isActive: true })
+    await prisma.backupPolicy.update({
+      where: { id: policy.id },
+      data: { isEncrypted: true }
+    })
+    const fresh = await prisma.backupPolicy.findUniqueOrThrow({ where: { id: policy.id } })
+
+    try {
+      const started = await startBackupForPolicy(fresh)
+      expect(started.skipped).toBe(false)
+      if (started.skipped) {
+        throw new Error('expected a backup job')
+      }
+
+      const deadline = Date.now() + 20_000
+      let finished = await prisma.backupJob.findUniqueOrThrow({ where: { id: started.job.id } })
+      while (finished.status === 'PENDING' || finished.status === 'RUNNING') {
+        if (Date.now() > deadline) {
+          throw new Error(`backup did not finish: ${finished.status} ${finished.errorMsg ?? ''}`)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        finished = await prisma.backupJob.findUniqueOrThrow({ where: { id: started.job.id } })
+      }
+
+      expect(finished.errorMsg).toBeNull()
+      expect(finished.status).toBe('COMPLETED')
+      expect(finished.filePath).toBeTruthy()
+      const fileStat = await stat(finished.filePath!)
+      expect(fileStat.mode & 0o777).toBe(0o600)
+    } finally {
+      restorePgDumpPath()
+      if (originalKey === undefined) {
+        delete process.env.BACKUP_ENCRYPTION_KEY
+      } else {
+        process.env.BACKUP_ENCRYPTION_KEY = originalKey
+      }
+    }
   })
 
   it('does not start a backup when the agent is not ready and records the reason', async () => {

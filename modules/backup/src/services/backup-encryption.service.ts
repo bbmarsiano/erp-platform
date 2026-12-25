@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { readFile, unlink, writeFile } from 'node:fs/promises'
+import { chmod, readFile, unlink, writeFile } from 'node:fs/promises'
+
+export const BACKUP_FILE_MODE = 0o600
 
 const ALGORITHM = 'aes-256-gcm'
 const IV_LENGTH = 12
@@ -31,7 +33,8 @@ export async function encryptBackupFile(plaintextPath: string, encryptedPath: st
   const cipher = createCipheriv(ALGORITHM, key, iv)
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()])
   const authTag = cipher.getAuthTag()
-  await writeFile(encryptedPath, Buffer.concat([iv, authTag, ciphertext]))
+  await writeFile(encryptedPath, Buffer.concat([iv, authTag, ciphertext]), { mode: BACKUP_FILE_MODE })
+  await chmod(encryptedPath, BACKUP_FILE_MODE)
   await unlink(plaintextPath)
 }
 

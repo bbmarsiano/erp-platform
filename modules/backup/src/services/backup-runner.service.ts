@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { chmod, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { prisma } from '@dflow/db'
 import {
+  BACKUP_FILE_MODE,
   encryptBackupFile,
   requireBackupEncryptionKey
 } from './backup-encryption.service'
@@ -78,12 +79,14 @@ async function runBackupJob(jobId: string, targetPath?: string | null) {
     const args = ['-h', host, '-p', port, '-U', user, '-d', database, '-f', plaintextPath, '--no-password']
     const env = password ? { ...process.env, PGPASSWORD: password } : process.env
     await execFileAsync('pg_dump', args, { env })
+    await chmod(plaintextPath, BACKUP_FILE_MODE)
 
     let finalPath = plaintextPath
     if (isEncrypted) {
       finalPath = join(backupDir, `backup-${timestamp}.sql.enc`)
       await encryptBackupFile(plaintextPath, finalPath)
     }
+    await chmod(finalPath, BACKUP_FILE_MODE)
 
     const fileStat = await stat(finalPath)
     const checksum = await hashFile(finalPath)

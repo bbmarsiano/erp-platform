@@ -4,7 +4,11 @@ import { Warehouse, Truck, Factory, ShoppingCart, HardDrive, Landmark, Plug, X }
 import { useAuthStore } from '../store/auth.store'
 import { api } from '../lib/api'
 import { formatCurrency } from '../lib/currency'
-import { isIntegrationsModuleEnabledForTenant, isModuleEnabledForTenant } from '../lib/tenantModules'
+import {
+  isIntegrationsModuleEnabledForTenant,
+  isModuleEnabledForTenant,
+  shouldFetchDashboardPosRegisters
+} from '../lib/tenantModules'
 import { canAccessModule } from '../lib/menuPermissions'
 import { runStatusMap } from '../modules/integrations/integrationsUi'
 import { HelpTooltip } from '../components/ui'
@@ -123,6 +127,7 @@ export default function Dashboard() {
       try {
         const financeEnabled =
           isModuleLicensed('finance') && isModuleEnabledForTenant({ enabledModules }, 'finance')
+        const posEnabled = shouldFetchDashboardPosRegisters({ licensedFeatures, enabledModules })
         const integrationsEnabled =
           isModuleLicensed('integrations') &&
           isIntegrationsModuleEnabledForTenant({ enabledModules }) &&
@@ -155,7 +160,7 @@ export default function Dashboard() {
           api.get('/api/scm/orders'),
           api.get('/api/mes/bom'),
           api.get('/api/mes/orders'),
-          api.get('/api/pos/registers'),
+          posEnabled ? api.get('/api/pos/registers') : Promise.resolve({ data: { data: [] } }),
           api.get('/api/backup/policies'),
           ...(financeEnabled
             ? [

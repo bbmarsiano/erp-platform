@@ -13,6 +13,22 @@ function isExpired(stamp: Date, retentionDays: number, now: Date): boolean {
   return now.getTime() - stamp.getTime() >= retentionDays * MS_PER_DAY
 }
 
+export function expiredBackupFileNote(existingNote: string | null | undefined, deletedAt: Date): string {
+  const line = `Файлът е изтрит по изтекъл срок на ${deletedAt.toLocaleString('bg-BG')}.`
+  const previous = existingNote?.trim()
+  return previous ? `${previous} ${line}` : line
+}
+
+async function markBackupFileDeleted(jobId: string, existingNote: string | null, deletedAt: Date): Promise<void> {
+  await prisma.backupJob.update({
+    where: { id: jobId },
+    data: {
+      filePath: null,
+      note: expiredBackupFileNote(existingNote, deletedAt)
+    }
+  })
+}
+
 export async function cleanupExpiredBackupFiles(now = new Date()): Promise<BackupRetentionResult> {
   const jobs = await prisma.backupJob.findMany({
     where: { filePath: { not: null } },
@@ -34,11 +50,13 @@ export async function cleanupExpiredBackupFiles(now = new Date()): Promise<Backu
     try {
       await unlink(job.filePath)
       deletedFiles += 1
+      await markBackupFileDeleted(job.id, job.note, now)
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
       if (code !== 'ENOENT') {
         throw error
       }
+      await markBackupFileDeleted(job.id, job.note, now)
     }
   }
 

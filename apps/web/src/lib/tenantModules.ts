@@ -23,3 +23,13 @@ export function isIntegrationsModuleEnabledForTenant(
 ): boolean {
   return Boolean(tenant?.enabledModules?.includes('integrations'))
 }
+
+export function shouldFetchDashboardPosRegisters(options: {
+  licensedFeatures?: string[] | null
+  enabledModules?: string[] | null
+}): boolean {
+  const licensedFeatures = options.licensedFeatures
+  const licensed =
+    !licensedFeatures || licensedFeatures.length === 0 || licensedFeatures.includes('module:pos')
+  return licensed && isModuleEnabledForTenant({ enabledModules: options.enabledModules ?? [] }, 'pos')
+}

@@ -87,8 +87,10 @@ func createDatabase(cfg *config.InstallConfig) error {
 	port := fmt.Sprintf("%d", cfg.PgConfig.Port)
 	cmds := [][]string{
 		{"psql", "-h", "localhost", "-p", port, "-U", "postgres", "-c",
-			fmt.Sprintf("CREATE USER %s WITH PASSWORD '%s';",
+			fmt.Sprintf("CREATE USER %s WITH PASSWORD '%s' CREATEDB;",
 				cfg.PgConfig.User, cfg.PgConfig.Password)},
+		{"psql", "-h", "localhost", "-p", port, "-U", "postgres", "-c",
+			fmt.Sprintf("ALTER USER %s CREATEDB;", cfg.PgConfig.User)},
 		{"psql", "-h", "localhost", "-p", port, "-U", "postgres", "-c",
 			fmt.Sprintf("CREATE DATABASE %s OWNER %s;",
 				cfg.PgConfig.DBName, cfg.PgConfig.User)},
