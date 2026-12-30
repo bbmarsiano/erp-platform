@@ -30,6 +30,15 @@ interface DashboardStats {
     lastRunStatus: string | null
     pendingInactiveRecipes: number
   }
+  unavailable: {
+    wms: boolean
+    scm: boolean
+    mes: boolean
+    pos: boolean
+    finance: boolean
+    backup: boolean
+    integrations: boolean
+  }
 }
 
 const moduleIcons: Record<string, React.ReactNode> = {
@@ -128,6 +137,8 @@ export default function Dashboard() {
         const financeEnabled =
           isModuleLicensed('finance') && isModuleEnabledForTenant({ enabledModules }, 'finance')
         const posEnabled = shouldFetchDashboardPosRegisters({ licensedFeatures, enabledModules })
+        const backupEnabled =
+          isModuleLicensed('backup') && isModuleEnabledForTenant({ enabledModules }, 'backup')
         const integrationsEnabled =
           isModuleLicensed('integrations') &&
           isIntegrationsModuleEnabledForTenant({ enabledModules }) &&
@@ -147,6 +158,7 @@ export default function Dashboard() {
           mesOrders,
           posReg,
           backupPol,
+          backupJobs,
           financeOutInvoices,
           financeIncome,
           financeReceivables,
@@ -161,7 +173,8 @@ export default function Dashboard() {
           api.get('/api/mes/bom'),
           api.get('/api/mes/orders'),
           posEnabled ? api.get('/api/pos/registers') : Promise.resolve({ data: { data: [] } }),
-          api.get('/api/backup/policies'),
+          backupEnabled ? api.get('/api/backup/policies') : Promise.resolve({ data: { data: [] } }),
+          backupEnabled ? api.get('/api/backup/jobs') : Promise.resolve({ data: { data: [] } }),
           ...(financeEnabled
             ? [
                 api.get('/api/finance/invoices', { params: { docType: 'INVOICE_OUT' } }),
@@ -176,6 +189,7 @@ export default function Dashboard() {
           ? await api.get('/api/integrations/status').catch(() => null)
           : null
 
+        const fulfilled = (r: PromiseSettledResult<unknown> | undefined) => r?.status === 'fulfilled'
         const get = (r: PromiseSettledResult<{ data: { data: unknown } }>) =>
           r.status === 'fulfilled' ? (r.value.data.data as unknown[]) : []
 
@@ -186,6 +200,12 @@ export default function Dashboard() {
         const suppliers = get(scmSup) as Array<{ isActive: boolean }>
         const boms = get(mesBom) as Array<{ isActive: boolean }>
         const policies = get(backupPol) as Array<{ isActive: boolean }>
+        const jobs = get(backupJobs) as Array<{ status: string; createdAt: string }>
+        const weekStart = new Date()
+        weekStart.setDate(weekStart.getDate() - 7)
+        const lastCompleted = jobs
+          .filter((job) => job.status === 'COMPLETED' || job.status === 'VERIFIED')
+          .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))[0]
 
         const receivables = financeEnabled ? (get(financeReceivables) as Array<{ status: string }>) : []
         const payables = financeEnabled ? (get(financePayables) as Array<{ status: string }>) : []
@@ -236,13 +256,25 @@ export default function Dashboard() {
           },
           backup: {
             activePolicies: policies.filter((p) => p.isActive).length,
-            lastBackup: null,
-            failedThisWeek: 0
+            lastBackup: lastCompleted ? new Date(lastCompleted.createdAt).toLocaleString('bg-BG') : null,
+            failedThisWeek: jobs.filter((job) => job.status === 'FAILED' && new Date(job.createdAt) >= weekStart)
+              .length
           },
           integrations: {
             lastSuccessAt: firstConnection?.lastSuccessAt ?? null,
             lastRunStatus: firstConnection?.lastRunStatus ?? null,
             pendingInactiveRecipes: integrationsData?.pendingInactiveRecipes ?? 0
+          },
+          unavailable: {
+            wms: ![wmsWh, wmsStock, wmsReceipts, wmsLow].every(fulfilled),
+            scm: ![scmSup, scmOrders].every(fulfilled),
+            mes: ![mesBom, mesOrders].every(fulfilled),
+            pos: posEnabled && !fulfilled(posReg),
+            finance:
+              financeEnabled &&
+              ![financeOutInvoices, financeIncome, financeReceivables, financePayables].every(fulfilled),
+            backup: backupEnabled && ![backupPol, backupJobs].every(fulfilled),
+            integrations: integrationsEnabled && integrationsStatus === null
           }
         })
       } finally {
@@ -257,7 +289,7 @@ export default function Dashboard() {
       id: 'wms',
       name: 'Складово стопанство',
       path: '/wms',
-      stats: stats
+      stats: stats && !stats.unavailable.wms
         ? [
             { label: 'Складове', value: stats.wms.warehouses },
             { label: 'Артикули в наличност', value: stats.wms.stockItems },
@@ -270,7 +302,7 @@ export default function Dashboard() {
       id: 'scm',
       name: 'Верига на доставките',
       path: '/scm',
-      stats: stats
+      stats: stats && !stats.unavailable.scm
         ? [
             { label: 'Доставчици', value: stats.scm.suppliers },
             {
@@ -286,7 +318,7 @@ export default function Dashboard() {
       id: 'mes',
       name: 'Производство',
       path: '/mes',
-      stats: stats
+      stats: stats && !stats.unavailable.mes
         ? [
             { label: 'Активни рецептури', value: stats.mes.activeBoms },
             { label: 'В изпълнение', value: stats.mes.inProgressOrders },
@@ -298,7 +330,7 @@ export default function Dashboard() {
       id: 'pos',
       name: 'Точка на продажба',
       path: '/pos',
-      stats: stats
+      stats: stats && !stats.unavailable.pos
         ? [
             { label: 'Каси', value: stats.pos.registers },
             { label: 'Продажби днес', value: stats.pos.todaySales },
@@ -310,7 +342,7 @@ export default function Dashboard() {
       id: 'finance',
       name: 'Финанси',
       path: '/finance',
-      stats: stats
+      stats: stats && !stats.unavailable.finance
         ? [
             { label: 'Изходящи фактури', value: stats.finance.outInvoices },
             { label: 'Приходи (текущ месец)', value: formatCurrency(stats.finance.monthRevenue) },
@@ -331,7 +363,7 @@ export default function Dashboard() {
       id: 'backup',
       name: 'Архивиране',
       path: '/backup',
-      stats: stats
+      stats: stats && !stats.unavailable.backup
         ? [
             { label: 'Активни политики', value: stats.backup.activePolicies },
             { label: 'Последно архивиране', value: stats.backup.lastBackup ?? 'Няма' },
@@ -347,7 +379,7 @@ export default function Dashboard() {
       id: 'integrations',
       name: 'Интеграции',
       path: canAccessModule(user?.role, 'integrations-settings') ? '/integrations' : '/integrations/runs',
-      stats: stats
+      stats: stats && !stats.unavailable.integrations
         ? [
             {
               label: 'Последна успешна синхронизация',

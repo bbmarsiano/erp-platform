@@ -119,23 +119,31 @@ export default function Deliveries() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((d) => {
-              const st = deliveryStatusMap[d.status] ?? { label: d.status, bg: '#f3f4f6', color: '#374151' }
-              return (
-                <tr key={d.id} style={{ borderBottom: '1px solid #f3f4f6', cursor: 'pointer' }} onClick={() => navigate(`/scm/deliveries/${d.id}`)}>
-                  <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 13 }}>{d.deliveryNo}</td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{d.purchaseOrder?.orderNo ?? '—'}</td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{d.supplierName ?? '—'}</td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>
-                    {d.warehouse ? `${d.warehouse.code} — ${d.warehouse.name}` : '—'}
-                  </td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <StatusBadge label={st.label} bg={st.bg} color={st.color} />
-                  </td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{d.createdAt ? new Date(d.createdAt).toLocaleString('bg-BG') : '—'}</td>
-                </tr>
-              )
-            })}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={6} style={{ padding: 12, color: '#6b7280' }}>
+                  Няма документи
+                </td>
+              </tr>
+            ) : (
+              rows.map((d) => {
+                const st = deliveryStatusMap[d.status] ?? { label: d.status, bg: '#f3f4f6', color: '#374151' }
+                return (
+                  <tr key={d.id} style={{ borderBottom: '1px solid #f3f4f6', cursor: 'pointer' }} onClick={() => navigate(`/scm/deliveries/${d.id}`)}>
+                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 13 }}>{d.deliveryNo}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{d.purchaseOrder?.orderNo ?? '—'}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{d.supplierName ?? '—'}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>
+                      {d.warehouse ? `${d.warehouse.code} — ${d.warehouse.name}` : '—'}
+                    </td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <StatusBadge label={st.label} bg={st.bg} color={st.color} />
+                    </td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{d.createdAt ? new Date(d.createdAt).toLocaleString('bg-BG') : '—'}</td>
+                  </tr>
+                )
+              })
+            )}
           </tbody>
         </table>
       </div>

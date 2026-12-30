@@ -6,6 +6,7 @@ import { BarcodeScanner } from '../../../components/BarcodeScanner'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Button } from '../../../components/ui/Button'
 import { Card } from '../../../components/ui/Card'
+import { StatusBadge } from '../../../components/ui'
 import { formatCurrency } from '../../../lib/currency'
 import { useWarehouses, useWarehouseLocations } from '../hooks/useWms'
 
@@ -723,7 +724,9 @@ export default function Products() {
               ) : (
                 filtered.map((p) => {
                   const totalStock = p.stockItems?.reduce((s, si) => s + si.quantity, 0) ?? 0
-                  const isLow = totalStock < p.minStock
+                  const isNegative = totalStock < 0
+                  const isEmpty = totalStock === 0
+                  const isLow = !isNegative && !isEmpty && totalStock < p.minStock
                   return (
                     <tr
                       key={p.id}
@@ -776,14 +779,18 @@ export default function Products() {
                           style={{
                             fontWeight: 700,
                             fontSize: 13,
-                            color: isLow ? '#dc2626' : '#059669'
+                            color: isNegative ? '#6d28d9' : isLow ? '#dc2626' : '#059669'
                           }}
                         >
                           {totalStock} {p.unit}
                         </span>
-                        {isLow && (
+                        {isNegative ? (
+                          <div style={{ marginTop: 4 }}>
+                            <StatusBadge label="Отрицателна" bg="#ede9fe" color="#5b21b6" />
+                          </div>
+                        ) : isLow ? (
                           <div style={{ fontSize: 10, color: '#dc2626', fontWeight: 500 }}>⚠ под минимум</div>
-                        )}
+                        ) : null}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
                         <span

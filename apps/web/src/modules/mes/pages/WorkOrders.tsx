@@ -122,26 +122,34 @@ export default function WorkOrders() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((wo) => {
-              const st = woStatusMap[wo.status] ?? { label: wo.status, bg: '#f3f4f6', color: '#374151' }
-              return (
-                <tr key={wo.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                  <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 13 }}>{wo.orderNo}</td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.product?.name}</td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.plannedQty}</td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <StatusBadge label={st.label} bg={st.bg} color={st.color} />
-                  </td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.actualStart ? new Date(wo.actualStart).toLocaleString('bg-BG') : '—'}</td>
-                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.actualEnd ? new Date(wo.actualEnd).toLocaleString('bg-BG') : '—'}</td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <Button variant="secondary" size="sm" onClick={() => navigate(`/mes/orders/${wo.id}`)}>
-                      Преглед
-                    </Button>
-                  </td>
-                </tr>
-              )
-            })}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} style={{ padding: 12, color: '#6b7280' }}>
+                  Няма поръчки
+                </td>
+              </tr>
+            ) : (
+              rows.map((wo) => {
+                const st = woStatusMap[wo.status] ?? { label: wo.status, bg: '#f3f4f6', color: '#374151' }
+                return (
+                  <tr key={wo.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 13 }}>{wo.orderNo}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.product?.name}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.plannedQty}</td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <StatusBadge label={st.label} bg={st.bg} color={st.color} />
+                    </td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.actualStart ? new Date(wo.actualStart).toLocaleString('bg-BG') : '—'}</td>
+                    <td style={{ padding: '12px 16px', fontSize: 13 }}>{wo.actualEnd ? new Date(wo.actualEnd).toLocaleString('bg-BG') : '—'}</td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <Button variant="secondary" size="sm" onClick={() => navigate(`/mes/orders/${wo.id}`)}>
+                        Преглед
+                      </Button>
+                    </td>
+                  </tr>
+                )
+              })
+            )}
           </tbody>
         </table>
       </div>

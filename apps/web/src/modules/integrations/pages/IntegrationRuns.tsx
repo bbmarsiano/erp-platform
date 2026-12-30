@@ -20,6 +20,18 @@ export default function IntegrationRuns() {
   const rows = runsQuery.data?.data ?? []
   const pagination = runsQuery.data?.pagination
 
+  const stockUpdated = (changes: unknown): number => {
+    if (!Array.isArray(changes)) return 0
+    const summary = changes.find(
+      (change) =>
+        change &&
+        typeof change === 'object' &&
+        'type' in change &&
+        (change as { type?: string }).type === 'stock_mirror_summary'
+    ) as { updated?: number } | undefined
+    return typeof summary?.updated === 'number' ? summary.updated : 0
+  }
+
   return (
     <div style={{ padding: '28px 32px', maxWidth: 1400 }}>
       <PageHeader
@@ -49,6 +61,7 @@ export default function IntegrationRuns() {
                   <th style={integrationsTableThStyle}>Статус</th>
                   <th style={integrationsTableThStyle}>Създадени продукти</th>
                   <th style={integrationsTableThStyle}>Обновени продукти</th>
+                  <th style={integrationsTableThStyle}>Обновени наличности</th>
                   <th style={integrationsTableThStyle}>Нови рецептури</th>
                   <th style={integrationsTableThStyle}>Нови версии</th>
                   <th style={integrationsTableThStyle}>Пропуснати</th>
@@ -76,6 +89,7 @@ export default function IntegrationRuns() {
                       </td>
                       <td style={integrationsTableTdStyle}>{run.productsCreated}</td>
                       <td style={integrationsTableTdStyle}>{run.productsUpdated}</td>
+                      <td style={integrationsTableTdStyle}>{stockUpdated(run.changes)}</td>
                       <td style={integrationsTableTdStyle}>{run.recipesCreated}</td>
                       <td style={integrationsTableTdStyle}>{run.recipeVersionsCreated}</td>
                       <td style={integrationsTableTdStyle}>{run.skippedCount}</td>

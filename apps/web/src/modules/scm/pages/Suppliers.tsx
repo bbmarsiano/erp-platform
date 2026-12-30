@@ -85,16 +85,24 @@ export default function Suppliers() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((s) => (
-              <tr key={s.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 13 }}>{s.code}</td>
-                <td style={{ padding: '12px 16px', fontWeight: 700, fontSize: 13 }}>{s.name}</td>
-                <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.contactName ?? '—'}</td>
-                <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.phone ?? '—'}</td>
-                <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.email ?? '—'}</td>
-                <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.isActive ? 'Активен' : 'Неактивен'}</td>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={6} style={{ padding: 12, color: '#6b7280' }}>
+                  Няма доставчици
+                </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((s) => (
+                <tr key={s.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                  <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: 13 }}>{s.code}</td>
+                  <td style={{ padding: '12px 16px', fontWeight: 700, fontSize: 13 }}>{s.name}</td>
+                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.contactName ?? '—'}</td>
+                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.phone ?? '—'}</td>
+                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.email ?? '—'}</td>
+                  <td style={{ padding: '12px 16px', fontSize: 13 }}>{s.isActive ? 'Активен' : 'Неактивен'}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
