@@ -18,7 +18,7 @@ import (
 	"github.com/fatih/color"
 )
 
-var VERSION = "0.9.3"
+var VERSION = "0.9.4"
 
 const LICENSE_SERVER = "https://lvhraynmvyvancqyezef.supabase.co"
 const GITHUB_REPO = "bbmarsiano/erp-platform"

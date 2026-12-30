@@ -34,7 +34,7 @@ const healthRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         success: true,
         data: {
           status: 'ok',
-          version: '0.9.3',
+          version: '0.9.4',
           timestamp: new Date().toISOString(),
           loadedModules: fastify.loadedModules,
           skippedModules: fastify.skippedModules,
