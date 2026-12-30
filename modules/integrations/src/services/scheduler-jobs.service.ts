@@ -1,7 +1,7 @@
 import type { Scheduler } from '@dflow/core'
 import { prisma } from '@dflow/db'
 import type { IntegrationConnection } from '@prisma/client'
-import { syncBarsyCatalogueConnection } from './catalogue-sync.service'
+import { syncBarsyConnection } from './barsy-sync.service'
 import { cleanupStaleIntegrationSyncRuns } from './stale-sync-runs.service'
 
 export const STALE_SYNC_JOB_NAME = 'integrations:stale-sync-runs'
@@ -31,7 +31,7 @@ async function runConnectionJob(connectionId: string): Promise<unknown> {
   if (!connection || !connection.isActive || connection.provider !== 'barsy') {
     return { skipped: true, reason: 'inactive-or-missing' }
   }
-  return syncBarsyCatalogueConnection(connection)
+  return syncBarsyConnection(connection)
 }
 
 export async function registerConnectionJob(connection: IntegrationConnection): Promise<void> {

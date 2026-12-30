@@ -263,6 +263,38 @@ async function persistRun(
   })
 }
 
+function catalogueRunSnapshot(
+  run: IntegrationSyncRun,
+  status: 'SUCCESS' | 'FAILED',
+  state: SyncState,
+  error?: string
+): IntegrationSyncRun {
+  return {
+    ...run,
+    status,
+    productsCreated: state.productsCreated,
+    productsUpdated: state.productsUpdated,
+    recipesCreated: state.recipesCreated,
+    recipeVersionsCreated: state.recipeVersionsCreated,
+    skippedCount: state.skippedCount,
+    changes: truncateChanges(state.changes),
+    error: error ?? null
+  }
+}
+
+async function completeCatalogueRun(
+  run: IntegrationSyncRun,
+  status: 'SUCCESS' | 'FAILED',
+  state: SyncState,
+  finalize: boolean,
+  error?: string
+): Promise<IntegrationSyncRun> {
+  if (!finalize) {
+    return catalogueRunSnapshot(run, status, state, error)
+  }
+  return persistRun(run.id, status, state, error)
+}
+
 async function upsertInScopeProduct(
   tenantId: string,
   article: Record<string, unknown>,
@@ -524,11 +556,17 @@ async function failRunningSyncRun(runId: string, error: unknown, secrets: string
   )
 }
 
+export type CatalogueSyncExecuteOptions = {
+  finalize?: boolean
+}
+
 export async function executeBarsyCatalogueSyncRun(
   connection: IntegrationConnection,
   run: IntegrationSyncRun,
-  deps: CatalogueSyncDeps = {}
+  deps: CatalogueSyncDeps = {},
+  options: CatalogueSyncExecuteOptions = {}
 ): Promise<IntegrationSyncRun> {
+  const finalize = options.finalize !== false
   const now = deps.now ?? (() => new Date())
   const createClient = deps.createBarsyClient ?? defaultCreateClient
   const settings = parseSettings(connection.settings)
@@ -630,7 +668,7 @@ export async function executeBarsyCatalogueSyncRun(
       lastFullSweepAt: fullSweep ? finishedAt.toISOString() : cursor.lastFullSweepAt
     }
 
-    const saved = await persistRun(run.id, 'SUCCESS', state)
+    const saved = await completeCatalogueRun(run, 'SUCCESS', state, finalize)
     await prisma.integrationConnection.update({
       where: { id: connection.id },
       data: {
@@ -641,7 +679,7 @@ export async function executeBarsyCatalogueSyncRun(
     return saved
   } catch (error) {
     const raw = error instanceof Error ? error.message : String(error)
-    return persistRun(run.id, 'FAILED', state, sanitizeText(raw, secrets))
+    return completeCatalogueRun(run, 'FAILED', state, finalize, sanitizeText(raw, secrets))
   }
 }
 

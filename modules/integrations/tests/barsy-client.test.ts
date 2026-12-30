@@ -144,6 +144,95 @@ describe('BarsyClient', () => {
     expect(fetchFn).toHaveBeenCalledTimes(2)
   })
 
+  it('sends Storeamounts_getlist with barsy_id filters, extra properties, offset and length', async () => {
+    const rows = [
+      {
+        article_id: 1827,
+        article_name: 'ТИРАМИСУ',
+        amount: -1.5,
+        amount_type_name_short: 'бр',
+        amount_last_update: '2026-12-01 10:00:00',
+        code: null
+      }
+    ]
+    const fetchFn = vi.fn(async () => jsonResponse(rows))
+    const client = new BarsyClient({
+      baseUrl: 'https://demo.barsy.bg/',
+      bid: '7',
+      username: USERNAME,
+      password: PASSWORD,
+      fetchFn: fetchFn as unknown as typeof fetch,
+      timeoutMs: 1000
+    })
+
+    await expect(client.listStoreAmounts(0, 1000)).resolves.toEqual(rows)
+    const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('https://demo.barsy.bg/endpoints/json/Storeamounts_getlist?bid=7')
+    expect(JSON.parse(String(init.body))).toEqual({
+      filters: { barsy_id: 7 },
+      extra_properties: { amount_type_name_short: true, amount_last_update: true },
+      offset: 0,
+      length: 1000
+    })
+  })
+
+  it('walks Storeamounts_getlist pages with offset and length and returns every row', async () => {
+    const pageSize = 2
+    const pages = [
+      [{ article_id: 1, amount: 1 }, { article_id: 2, amount: 2 }],
+      [{ article_id: 3, amount: 3 }, { article_id: 4, amount: 4 }],
+      [{ article_id: 5, amount: -5 }]
+    ]
+    const fetchFn = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { offset: number; length: number }
+      const pageIndex = body.offset / pageSize
+      return jsonResponse(pages[pageIndex] ?? [])
+    })
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await expect(client.listAllStoreAmounts(pageSize)).resolves.toEqual([
+      { article_id: 1, amount: 1 },
+      { article_id: 2, amount: 2 },
+      { article_id: 3, amount: 3 },
+      { article_id: 4, amount: 4 },
+      { article_id: 5, amount: -5 }
+    ])
+    expect(fetchFn).toHaveBeenCalledTimes(3)
+    expect(fetchFn.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)))).toEqual([
+      {
+        filters: { barsy_id: 'bid-42' },
+        extra_properties: { amount_type_name_short: true, amount_last_update: true },
+        offset: 0,
+        length: 2
+      },
+      {
+        filters: { barsy_id: 'bid-42' },
+        extra_properties: { amount_type_name_short: true, amount_last_update: true },
+        offset: 2,
+        length: 2
+      },
+      {
+        filters: { barsy_id: 'bid-42' },
+        extra_properties: { amount_type_name_short: true, amount_last_update: true },
+        offset: 4,
+        length: 2
+      }
+    ])
+  })
+
+  it('stops Storeamounts_getlist with a clear error when the server ignores offset and repeats the same page', async () => {
+    const samePage = [{ article_id: 1827, amount: 4 }, { article_id: 2185, amount: 8 }]
+    const fetchFn = vi.fn(async () => jsonResponse(samePage))
+    const client = createClient(fetchFn as unknown as typeof fetch)
+
+    await expect(client.listAllStoreAmounts(2)).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(BarsyHttpError)
+      expect((error as BarsyHttpError).message).toMatch(/страницирането не се спазва/)
+      return true
+    })
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
   it('requests Articles_get with recipe extra_properties', async () => {
     const article = { article_id: 1827, recipe: [{ id: 2185, qty: 0.02 }] }
     const fetchFn = vi.fn(async () => jsonResponse(article))

@@ -131,6 +131,9 @@ describe('Integrations async manual sync', () => {
         await gate
         return jsonResponse([])
       }
+      if (url.includes('Storeamounts_getlist')) {
+        return jsonResponse([])
+      }
       return jsonResponse(1)
     }) as typeof fetch
 
@@ -177,6 +180,9 @@ describe('Integrations async manual sync', () => {
         await gate
         return jsonResponse([])
       }
+      if (url.includes('Storeamounts_getlist')) {
+        return jsonResponse([])
+      }
       return jsonResponse(1)
     }) as typeof fetch
 
@@ -210,6 +216,9 @@ describe('Integrations async manual sync', () => {
       const url = String(input)
       if (url.includes('Articles_getlist')) {
         await gate
+        return jsonResponse([])
+      }
+      if (url.includes('Storeamounts_getlist')) {
         return jsonResponse([])
       }
       return jsonResponse(1)

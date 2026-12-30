@@ -10,10 +10,8 @@ import { prisma } from '@dflow/db'
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
 import { createBarsyClient } from '../clients/barsy-client.factory'
 import { BarsyPermissionError } from '../errors/barsy.errors'
-import {
-  beginBarsyCatalogueSyncRun,
-  executeBarsyCatalogueSyncRunInBackground
-} from '../services/catalogue-sync.service'
+import { beginBarsyCatalogueSyncRun } from '../services/catalogue-sync.service'
+import { executeBarsySyncRunInBackground } from '../services/barsy-sync.service'
 import { decryptSecret, encryptSecret } from '../services/secret-encryption.service'
 import {
   registerConnectionJob,
@@ -233,7 +231,7 @@ const connectionsRoute: FastifyPluginAsync = async (fastify: FastifyInstance) =>
 
     const started = await beginBarsyCatalogueSyncRun(connection)
     if (!started.alreadyRunning) {
-      executeBarsyCatalogueSyncRunInBackground(connection, started.run, request.log)
+      executeBarsySyncRunInBackground(connection, started.run, request.log)
     }
 
     return reply.status(202).send(

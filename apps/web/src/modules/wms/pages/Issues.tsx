@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, FormField, FormRow, Input, PageHeader } from '../../../components/ui'
+import { BarsyQuantityNote } from '../components/BarsyQuantityNote'
 import { StatusBadge } from '../components/StatusBadge'
 import { WarehouseSelector } from '../components/WarehouseSelector'
 import { useCreateIssue, useIssues, useWarehouses } from '../hooks/useWms'
@@ -48,6 +49,8 @@ export default function Issues() {
         }}
         action={!showForm ? <Button onClick={() => setShowForm(true)}>Нова експедиция</Button> : undefined}
       />
+
+      <BarsyQuantityNote />
 
       {showForm ? (
         <Card style={{ marginBottom: 20 }}>

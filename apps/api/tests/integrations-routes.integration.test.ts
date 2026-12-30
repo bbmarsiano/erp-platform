@@ -228,6 +228,9 @@ describe('Integrations routes', () => {
         await gate
         return jsonResponse([])
       }
+      if (url.includes('Storeamounts_getlist')) {
+        return jsonResponse([])
+      }
       return jsonResponse(1)
     }) as typeof fetch
 

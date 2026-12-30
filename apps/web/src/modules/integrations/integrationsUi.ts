@@ -65,6 +65,9 @@ export type SyncChange = {
   count?: number
   sample?: string[]
   omitted?: number
+  updated?: number
+  unchanged?: number
+  unknown?: number
 }
 
 export function readableApiError(error: unknown, fallback: string): string {
@@ -97,6 +100,10 @@ export function formatChange(change: SyncChange): string {
       return `${product}: пропусната — ${change.reason ?? 'няма причина'}`
     case 'products_missing_in_barsy':
       return `${change.count ?? 0} продукта липсват в Barsy и са оставени непроменени`
+    case 'stock_mirror_summary':
+      return `Наличности: ${change.updated ?? 0} обновени, ${change.unchanged ?? 0} без промяна, ${change.unknown ?? 0} непознати артикула`
+    case 'unknown_stock_articles':
+      return `${change.count ?? 0} артикула от Barsy нямат продукт в ERP-то и са подминати`
     case 'changes_truncated':
       return `Още ${change.omitted ?? 0} промени не са записани`
     default:

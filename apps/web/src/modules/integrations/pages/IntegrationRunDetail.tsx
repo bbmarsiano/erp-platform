@@ -73,7 +73,9 @@ export default function IntegrationRunDetail() {
                         </Link>
                       </>
                     ) : null}
-                    {change.type === 'products_missing_in_barsy' && change.sample && change.sample.length > 0 ? (
+                    {(change.type === 'products_missing_in_barsy' || change.type === 'unknown_stock_articles') &&
+                    change.sample &&
+                    change.sample.length > 0 ? (
                       <div style={{ color: '#6b7280', marginTop: 4 }}>Примерни кодове: {change.sample.join(', ')}</div>
                     ) : null}
                   </li>

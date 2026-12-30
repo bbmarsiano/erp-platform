@@ -35,6 +35,38 @@ export type BarsyArticle = {
   [key: string]: unknown
 }
 
+export type BarsyStoreAmount = {
+  article_id?: number | string
+  article_name?: string
+  amount?: number | string
+  amount_type_name_short?: string
+  amount_last_update?: string
+  code?: string | null
+  [key: string]: unknown
+}
+
+const STORE_AMOUNT_EXTRA_PROPERTIES = {
+  amount_type_name_short: true,
+  amount_last_update: true
+}
+
+function storeAmountIdentity(row: BarsyStoreAmount): string {
+  const id = row.article_id
+  if (id === undefined || id === null || id === '') {
+    return ''
+  }
+  return String(id)
+}
+
+function barsyIdFilter(bid: string): string | number {
+  const trimmed = bid.trim()
+  const numeric = Number(trimmed)
+  if (trimmed && Number.isFinite(numeric) && String(numeric) === trimmed) {
+    return numeric
+  }
+  return bid
+}
+
 export type BarsyListExtraProperties = Record<string, unknown>
 
 function stripTrailingSlash(value: string): string {
@@ -169,6 +201,68 @@ export class BarsyClient {
 
     throw new BarsyHttpError(
       'Articles_getlist',
+      200,
+      `надхвърлен е лимитът от ${MAX_ARTICLE_LIST_PAGES} страници; синхронизацията е прекратена, за да не се върти безкрайно`
+    )
+  }
+
+  async listStoreAmounts(offset?: number, length?: number): Promise<BarsyStoreAmount[]> {
+    const body: Record<string, unknown> = {
+      filters: { barsy_id: barsyIdFilter(this.bid) },
+      extra_properties: { ...STORE_AMOUNT_EXTRA_PROPERTIES }
+    }
+    if (offset !== undefined) {
+      body.offset = offset
+    }
+    if (length !== undefined) {
+      body.length = length
+    }
+    const payload = await this.request('Storeamounts_getlist', body)
+    if (Array.isArray(payload)) {
+      return payload as BarsyStoreAmount[]
+    }
+    if (payload && typeof payload === 'object') {
+      const record = payload as Record<string, unknown>
+      for (const key of ['storeamounts', 'amounts', 'data', 'items', 'list']) {
+        if (Array.isArray(record[key])) {
+          return record[key] as BarsyStoreAmount[]
+        }
+      }
+    }
+    throw new BarsyHttpError('Storeamounts_getlist', 200, 'неочакван отговор от Storeamounts_getlist')
+  }
+
+  async listAllStoreAmounts(pageSize = DEFAULT_ARTICLE_PAGE_SIZE): Promise<BarsyStoreAmount[]> {
+    const rows: BarsyStoreAmount[] = []
+    let offset = 0
+    let previousFirstId: string | null = null
+
+    for (let page = 1; page <= MAX_ARTICLE_LIST_PAGES; page += 1) {
+      const batch = await this.listStoreAmounts(offset, pageSize)
+      if (batch.length === 0) {
+        return rows
+      }
+
+      const firstId = storeAmountIdentity(batch[0] ?? {})
+      if (previousFirstId !== null && firstId === previousFirstId) {
+        throw new BarsyHttpError(
+          'Storeamounts_getlist',
+          200,
+          'страницирането не се спазва: сървърът върна същата страница при нов offset'
+        )
+      }
+
+      rows.push(...batch)
+      if (batch.length < pageSize) {
+        return rows
+      }
+
+      previousFirstId = firstId
+      offset += pageSize
+    }
+
+    throw new BarsyHttpError(
+      'Storeamounts_getlist',
       200,
       `надхвърлен е лимитът от ${MAX_ARTICLE_LIST_PAGES} страници; синхронизацията е прекратена, за да не се върти безкрайно`
     )

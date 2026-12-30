@@ -8,6 +8,7 @@ export type BarsyClientLike = {
     limit?: number
   ): Promise<unknown[]>
   listAllArticles(extraProperties?: Record<string, unknown>, pageSize?: number): Promise<unknown[]>
+  listAllStoreAmounts(pageSize?: number): Promise<unknown[]>
   getArticle(id: number | string): Promise<Record<string, unknown>>
 }
 

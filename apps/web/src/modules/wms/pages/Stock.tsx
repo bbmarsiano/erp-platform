@@ -4,6 +4,7 @@ import { Scan } from 'lucide-react'
 import { BarcodeScanner, type ScanResult } from '../../../components/BarcodeScanner'
 import { PageHeader, StatusBadge } from '../../../components/ui'
 import { api } from '../../../lib/api'
+import { BarsyQuantityNote } from '../components/BarsyQuantityNote'
 import { WarehouseSelector } from '../components/WarehouseSelector'
 import { useStock } from '../hooks/useWms'
 
@@ -72,6 +73,8 @@ export default function Stock() {
         }
       />
 
+      <BarsyQuantityNote />
+
       <div style={{ background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 12 }}>
         {isLoading ? (
           <div style={{ padding: 12, color: '#6b7280' }}>Зареждане...</div>
@@ -107,8 +110,9 @@ export default function Stock() {
               </thead>
               <tbody>
                 {rows.map((item: any) => {
-                  const isLow = item.quantity < item.product?.minStock
+                  const isNegative = item.quantity < 0
                   const isEmpty = item.quantity === 0
+                  const isLow = !isNegative && !isEmpty && item.quantity < item.product?.minStock
                   const productId = item.product?.id
                   const isHighlighted = highlightProductId === productId
                   return (
@@ -118,7 +122,15 @@ export default function Stock() {
                         if (productId) rowRefs.current[productId] = el
                       }}
                       style={{
-                        background: isHighlighted ? '#ede9fe' : isEmpty ? '#fff1f2' : isLow ? '#fff7ed' : 'white',
+                        background: isHighlighted
+                          ? '#ede9fe'
+                          : isNegative
+                            ? '#f5f3ff'
+                            : isEmpty
+                              ? '#fff1f2'
+                              : isLow
+                                ? '#fff7ed'
+                                : 'white',
                         borderBottom: '1px solid #f3f4f6',
                         outline: isHighlighted ? '2px solid #7c3aed' : undefined,
                         transition: 'background 0.3s'
@@ -184,8 +196,8 @@ export default function Stock() {
                           padding: '12px 16px',
                           textAlign: 'right',
                           fontSize: 13,
-                          fontWeight: isLow ? 700 : 400,
-                          color: isEmpty ? '#dc2626' : isLow ? '#c2410c' : '#111'
+                          fontWeight: isNegative || isLow ? 700 : 400,
+                          color: isNegative ? '#6d28d9' : isEmpty ? '#dc2626' : isLow ? '#c2410c' : '#111'
                         }}
                       >
                         {item.quantity} {item.product?.unit}
@@ -194,7 +206,9 @@ export default function Stock() {
                         {item.product?.minStock} {item.product?.unit}
                       </td>
                       <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                        {isEmpty ? (
+                        {isNegative ? (
+                          <StatusBadge label="Отрицателна" bg="#ede9fe" color="#5b21b6" />
+                        ) : isEmpty ? (
                           <StatusBadge label="Изчерпан" bg="#fee2e2" color="#991b1b" />
                         ) : isLow ? (
                           <StatusBadge label="⚠️ Под минимум" bg="#fff7ed" color="#c2410c" />
