@@ -32,6 +32,8 @@ node scripts/generate-manual-pdfs.mjs --tenant-slug metalkonstrukt
 
 Адресът се взима от `--app-url` / `MANUAL_APP_URL`, иначе от `VITE_API_URL`, иначе остава плейсхолдърът.
 
+Възложител и проект се подават с `--client` / `MANUAL_CLIENT` и `--project` / `MANUAL_PROJECT`. По подразбиране са празни и редът не се появява в общото ръководство. `--general` ги игнорира.
+
 Ако базата не е достъпна:
 
 ```bash

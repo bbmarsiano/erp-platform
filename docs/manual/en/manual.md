@@ -1,5 +1,6 @@
 # DFlowERP — User Manual
 
+{{COVER_META}}
 **Version:** {{APP_VERSION}} | **Language:** English | **Date:** 2026
 
 ---
@@ -17,8 +18,9 @@
 9. [Finance](#finance)
 10. [Backup](#backup)
 11. [Integrations](#integrations)
-12. [Settings](#settings)
-13. [Roles and Permissions](#roles-and-permissions)
+12. [Working with Barsy and DFlowERP](#working-with-barsy-and-dflowerp)
+13. [Settings](#settings)
+14. [Roles and Permissions](#roles-and-permissions)
 
 ---
 
@@ -115,6 +117,8 @@ The dashboard is the home page after logging in.
 
 This module manages warehouses, stock levels, and goods movements.
 
+Stock quantities are read from Barsy on every sync and are **not** entered by hand in the ERP. Anything typed in manually is overwritten at the next sync.
+
 ### Warehouses
 
 #### Adding a Warehouse
@@ -153,12 +157,16 @@ Shows current stock by product and location.
 |--------|---------|
 | ✅ Normal | Stock is above minimum |
 | ⚠️ Below minimum | Stock is below the set minimum |
+| Out of stock | Stock is zero |
+| Negative | Stock is below zero. Negative stock comes from Barsy, where more was issued than received, and is corrected in Barsy |
 
 #### Filter by Warehouse
 
 Use the dropdown at the top right to filter by a specific warehouse.
 
 ### Приходни
+
+Quantities come from Barsy and are not entered by hand in the ERP. Receipt documents do not control stock in this installation.
 
 #### Creating a receipt document
 
@@ -170,6 +178,8 @@ Use the dropdown at the top right to filter by a specific warehouse.
 6. Click **"Потвърди"** to post the receipt
 
 ### Експедиции
+
+Quantities come from Barsy and are not entered by hand in the ERP. Issue documents do not control stock in this installation.
 
 Same process as Приходни, but for outgoing goods. The button is **"Нова експедиция"**.
 
@@ -394,12 +404,13 @@ Restoring onto the live database is an operation performed by the vendor on requ
 
 ## 11. Integrations
 
-The module syncs the Barsy catalogue into DFlowERP: products and recipes.
+The module syncs the catalogue, recipes, and warehouse stock from Barsy into DFlowERP.
 
 ### What is synced
 
 - New products are created in the system
 - Existing products are updated (name, unit, price, category)
+- Warehouse stock quantities are updated from Barsy
 - New recipes are created as inactive versions
 - A change to an existing recipe does **not** replace the active recipe. A new **inactive** version is created
 
@@ -424,9 +435,11 @@ By default, sync runs every 15 minutes (`*/15 * * * *`). The interval is set wit
 
 > Access: SUPER_ADMIN, ADMIN, MANAGER
 
-**Integrations → Journal** shows runs, newest first. Columns: start, duration, status, created products, updated products, new recipes, new versions, skipped.
+**Integrations → Journal** shows runs, newest first. Columns: start, duration, status, created products, updated products, updated stock, new recipes, new versions, skipped.
 
 The status is coloured: success, failed, running.
+
+If a sync finishes with no changes, every number in the row is zero. That is normal.
 
 Open a row for details. Changes are readable, for example:
 
@@ -440,7 +453,35 @@ On a failed run, the error text is shown clearly in the details.
 
 ---
 
-## 12. Settings
+## 12. Working with Barsy and DFlowERP
+
+Barsy and DFlowERP sit side by side, but they do not do the same job. Barsy is the system where the site sells, receives deliveries, and keeps the warehouse. DFlowERP reads items, recipes, and quantities from it and is used for review, production, reports, and backup.
+
+### What is done in Barsy
+
+New items are entered in Barsy and given the **СЛАДКАРСКИ ЦЕХ** stream. Deliveries are received there, recipes are changed there, and sales are recorded there. Warehouse quantities are kept in Barsy.
+
+### What is done in DFlowERP
+
+In DFlowERP staff review stock and movements, work with recipe versions and activation, create work orders, run reports, and make backups.
+
+### How a Barsy change reaches the ERP
+
+A change reaches the ERP within 15 minutes. A new item is created in the system. A changed recipe arrives as a new **inactive** version and must be activated by a technologist before production uses it.
+
+### What is not done in the ERP
+
+Quantities are not entered by hand in the ERP. Stock is read from Barsy; anything typed in manually is overwritten at the next sync.
+
+### Barsy sales
+
+The Barsy **Sales** screen is at `<domain>/posx2/`. Sign-in uses a personal PIN. The full description of registers, bills, payments, and fiscal operations is in Lukanet's official help: [https://www.barsyhelp.com/](https://www.barsyhelp.com/).
+
+Barsy is the client's own system, maintained by Lukanet. DFlowERP connects to it for reading only.
+
+---
+
+## 13. Settings
 
 > 🔒 Access: SUPER_ADMIN, ADMIN
 
@@ -473,7 +514,7 @@ Technical information about the installation.
 
 ---
 
-## 13. Roles and Permissions
+## 14. Roles and Permissions
 
 | Function | READONLY | OPERATOR | MANAGER | ADMIN | SUPER_ADMIN |
 |----------|----------|----------|---------|-------|-------------|

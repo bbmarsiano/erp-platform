@@ -69,6 +69,12 @@ const SECTION_META: Record<
       keywords: ['интеграции', 'barsy', 'синхронизация', 'журнал', 'рецептура'],
       moduleId: 'integrations'
     },
+    'Работа с Barsy и DFlowERP': {
+      id: 'barsy',
+      icon: '🔗',
+      keywords: ['barsy', 'dflowerp', 'пин', 'posx2', 'луканет', 'синхронизация'],
+      moduleId: 'integrations'
+    },
     Настройки: { id: 'settings', icon: '⚙️', keywords: ['настройки', 'фирма', 'лиценз', 'профил'] },
     'Роли и права': { id: 'roles', icon: '🛡️', keywords: ['роли', 'права', 'readonly', 'operator'] }
   },
@@ -114,6 +120,12 @@ const SECTION_META: Record<
       keywords: ['integrations', 'barsy', 'sync', 'journal', 'recipe'],
       moduleId: 'integrations'
     },
+    'Working with Barsy and DFlowERP': {
+      id: 'barsy',
+      icon: '🔗',
+      keywords: ['barsy', 'dflowerp', 'pin', 'posx2', 'lukanet', 'sync'],
+      moduleId: 'integrations'
+    },
     Settings: { id: 'settings', icon: '⚙️', keywords: ['settings', 'company', 'license', 'profile'] },
     'Roles and Permissions': { id: 'roles', icon: '🛡️', keywords: ['roles', 'permissions', 'readonly'] }
   }
@@ -141,7 +153,7 @@ const DASHBOARD_ROW_MODULES: Record<HelpLanguage, Array<{ match: string; moduleI
 }
 
 export function applyManualVersion(markdown: string, version = APP_VERSION, appUrl?: string): string {
-  const withVersion = markdown.replaceAll('{{APP_VERSION}}', version)
+  const withVersion = markdown.replaceAll('{{APP_VERSION}}', version).replaceAll('{{COVER_META}}', '')
   return appUrl ? withVersion.replaceAll('{{APP_URL}}', appUrl) : withVersion
 }
 
@@ -170,6 +182,7 @@ const NUMBERED_SUBSECTION_CHAPTERS: Record<HelpLanguage, Set<string>> = {
     'Финанси',
     'Архивиране',
     'Интеграции',
+    'Работа с Barsy и DFlowERP',
     'Настройки'
   ]),
   en: new Set([
@@ -180,6 +193,7 @@ const NUMBERED_SUBSECTION_CHAPTERS: Record<HelpLanguage, Set<string>> = {
     'Finance',
     'Backup',
     'Integrations',
+    'Working with Barsy and DFlowERP',
     'Settings'
   ])
 }

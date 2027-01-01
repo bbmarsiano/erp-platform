@@ -108,6 +108,8 @@ const cliEnabled = splitList(args['enabled-modules'] ?? process.env.MANUAL_ENABL
 const cliLicensed = splitList(args['licensed-features'] ?? process.env.MANUAL_LICENSED_FEATURES)
 const tenantSlug = args['tenant-slug'] ?? process.env.MANUAL_TENANT_SLUG
 const cliAppUrl = args['app-url'] ?? process.env.MANUAL_APP_URL
+const coverClient = general ? '' : (args.client ?? process.env.MANUAL_CLIENT ?? '')
+const coverProject = general ? '' : (args.project ?? process.env.MANUAL_PROJECT ?? '')
 
 let enabledModules = general ? GENERAL_MANUAL_MODULES : cliEnabled
 let licensedFeatures = general ? GENERAL_MANUAL_FEATURES : cliLicensed
@@ -142,7 +144,9 @@ for (const { src, dest, lang } of manuals) {
     version: appVersion,
     appUrl,
     enabledModules,
-    licensedFeatures
+    licensedFeatures,
+    client: coverClient,
+    project: coverProject
   })
   console.log(`Generating ${dest} (v${appVersion}, ${appUrl})...`)
   await mdToPdf(

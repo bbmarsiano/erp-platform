@@ -22,7 +22,8 @@ const CHAPTER_MODULES = {
     'Точка на продажба (POS)': 'pos',
     Финанси: 'finance',
     Архивиране: 'backup',
-    Интеграции: 'integrations'
+    Интеграции: 'integrations',
+    'Работа с Barsy и DFlowERP': 'integrations'
   },
   en: {
     'Warehouse Management (WMS)': 'wms',
@@ -31,7 +32,8 @@ const CHAPTER_MODULES = {
     'Point of Sale (POS)': 'pos',
     Finance: 'finance',
     Backup: 'backup',
-    Integrations: 'integrations'
+    Integrations: 'integrations',
+    'Working with Barsy and DFlowERP': 'integrations'
   }
 }
 
@@ -44,6 +46,7 @@ const NUMBERED_SUBSECTION_CHAPTERS = {
     'Финанси',
     'Архивиране',
     'Интеграции',
+    'Работа с Barsy и DFlowERP',
     'Настройки'
   ]),
   en: new Set([
@@ -54,6 +57,7 @@ const NUMBERED_SUBSECTION_CHAPTERS = {
     'Finance',
     'Backup',
     'Integrations',
+    'Working with Barsy and DFlowERP',
     'Settings'
   ])
 }
@@ -71,6 +75,7 @@ const CHAPTER_ANCHORS = {
     Финанси: 'финанси',
     Архивиране: 'архивиране',
     Интеграции: 'интеграции',
+    'Работа с Barsy и DFlowERP': 'работа-с-barsy-и-dflowerp',
     Настройки: 'настройки',
     'Роли и права': 'роли-и-права'
   },
@@ -86,6 +91,7 @@ const CHAPTER_ANCHORS = {
     Finance: 'finance',
     Backup: 'backup',
     Integrations: 'integrations',
+    'Working with Barsy and DFlowERP': 'working-with-barsy-and-dflowerp',
     Settings: 'settings',
     'Roles and Permissions': 'roles-and-permissions'
   }
@@ -181,13 +187,31 @@ function filterDashboardTable(markdown, lang, visibleModules) {
     .join('\n')
 }
 
-export function applyManualPlaceholders(markdown, { version, appUrl }) {
-  return markdown.replaceAll('{{APP_VERSION}}', version).replaceAll('{{APP_URL}}', appUrl)
+export function buildCoverMeta(lang, { client = '', project = '' } = {}) {
+  const clientValue = String(client ?? '').trim()
+  const projectValue = String(project ?? '').trim()
+  if (!clientValue && !projectValue) return ''
+  const parts = []
+  if (lang === 'en') {
+    if (clientValue) parts.push(`**Contracting authority:** ${clientValue}`)
+    if (projectValue) parts.push(`**Project:** ${projectValue}`)
+  } else {
+    if (clientValue) parts.push(`**Възложител:** ${clientValue}`)
+    if (projectValue) parts.push(`**Проект:** ${projectValue}`)
+  }
+  return `${parts.join(' | ')}\n`
+}
+
+export function applyManualPlaceholders(markdown, { version, appUrl, client = '', project = '', lang = 'bg' }) {
+  return markdown
+    .replaceAll('{{APP_VERSION}}', version)
+    .replaceAll('{{APP_URL}}', appUrl)
+    .replaceAll('{{COVER_META}}', buildCoverMeta(lang, { client, project }))
 }
 
 export function filterManualForInstall(markdown, lang, config) {
   const visibleModules = visibleManualModules(config)
-  const withPlaceholders = applyManualPlaceholders(markdown, config)
+  const withPlaceholders = applyManualPlaceholders(markdown, { ...config, lang })
   const lines = withPlaceholders.split('\n')
   const chapters = []
   let current = null

@@ -54,11 +54,16 @@ describe('Help manuals', () => {
       'finance',
       'backup',
       'integrations',
+      'barsy',
       'settings',
       'roles'
     ])
     expect(en.map((section) => section.id)).toEqual(bg.map((section) => section.id))
     expect(bg.find((section) => section.id === 'integrations')?.content).toContain('Barsy')
+    expect(bg.find((section) => section.id === 'wms')?.content).toContain('четат от Barsy')
+    expect(bg.find((section) => section.id === 'barsy')?.content).toContain('https://www.barsyhelp.com/')
+    expect(bgManual).toContain('{{COVER_META}}')
+    expect(enManual).toContain('{{COVER_META}}')
     expect(bg.find((section) => section.id === 'backup')?.content).toContain('Тест на възстановяване')
     expect(bg.find((section) => section.id === 'pos')?.content).toContain('Завърши продажба')
   })
@@ -85,24 +90,30 @@ describe('Help manuals', () => {
       '## 9. Финанси',
       '## 10. Архивиране',
       '## 11. Интеграции',
-      '## 12. Настройки',
-      '## 13. Роли и права'
+      '## 12. Работа с Barsy и DFlowERP',
+      '## 13. Настройки',
+      '## 14. Роли и права'
     ])
     expect(subsectionHeadings(bg)).toContain('### 8.1 Каса (терминал)')
     expect(subsectionHeadings(bg)).toContain('### 10.1 Политики')
     expect(subsectionHeadings(bg)).toContain('### 11.1 Какво се синхронизира')
-    expect(subsectionHeadings(bg)).toContain('### 12.1 Профил')
+    expect(subsectionHeadings(bg)).toContain('### 12.1 Какво се прави в Barsy')
+    expect(subsectionHeadings(bg)).toContain('### 13.1 Профил')
     expect(bg).toContain('1. [Въведение](#въведение)')
-    expect(bg).toContain('13. [Роли и права](#роли-и-права)')
+    expect(bg).toContain('14. [Роли и права](#роли-и-права)')
+    expect(bg).not.toContain('{{COVER_META}}')
+    expect(bg).not.toContain('Възложител:')
     expect(bg).toContain(DEFAULT_APP_URL.bg)
     expect(bg).toContain('| 🛒 Точка на продажба |')
     expect(bg).toContain('| 💰 Финанси |')
 
     expect(chapterHeadings(en)).toContain('## 8. Point of Sale (POS)')
     expect(chapterHeadings(en)).toContain('## 10. Backup')
+    expect(chapterHeadings(en)).toContain('## 12. Working with Barsy and DFlowERP')
     expect(subsectionHeadings(en)).toContain('### 10.1 Policies')
-    expect(subsectionHeadings(en)).toContain('### 12.1 Profile')
+    expect(subsectionHeadings(en)).toContain('### 13.1 Profile')
     expect(en).toContain(DEFAULT_APP_URL.en)
+    expect(en).not.toContain('Contracting authority:')
   })
 
   it('omits unlicensed or disabled modules and renumbers the remaining subsections', () => {
@@ -114,6 +125,7 @@ describe('Help manuals', () => {
     expect(filtered).not.toContain('## 9. Финанси')
     expect(filtered).not.toContain('| 💰 Финанси |')
     expect(filtered).not.toContain('Интеграции')
+    expect(filtered).not.toContain('Работа с Barsy и DFlowERP')
     expect(filtered).not.toContain('Точка на продажба')
     expect(filtered).toContain('## 8. Архивиране')
     expect(filtered).toContain('### 8.1 Политики')
@@ -127,5 +139,21 @@ describe('Help manuals', () => {
     expect(filtered).toContain('8. [Архивиране](#архивиране)')
     expect(filtered).toContain('10. [Роли и права](#роли-и-права)')
     expect(filtered).toContain('http://erp.example:3001')
+  })
+
+  it('prints contracting authority and project on the cover only when they are passed', () => {
+    const withCover = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg,
+      client: 'Община Пример',
+      project: 'BG16RFPR001-1.012-1367'
+    })
+    expect(withCover).toContain('**Възложител:** Община Пример | **Проект:** BG16RFPR001-1.012-1367')
+    const general = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg
+    })
+    expect(general).not.toContain('Възложител:')
+    expect(general).not.toContain('Проект:')
   })
 })
