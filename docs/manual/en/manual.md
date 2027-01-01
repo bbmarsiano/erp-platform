@@ -20,7 +20,8 @@
 11. [Integrations](#integrations)
 12. [Working with Barsy and DFlowERP](#working-with-barsy-and-dflowerp)
 13. [Settings](#settings)
-14. [Roles and Permissions](#roles-and-permissions)
+14. [Support](#support)
+15. [Roles and Permissions](#roles-and-permissions)
 
 ---
 
@@ -140,8 +141,7 @@ Each warehouse has locations (e.g. A-01, B-02) for precise stock tracking.
 2. Click **"Нов продукт"**
 3. Fill in: Code, Name, Unit of measure
 4. Optional: Barcode, Minimum stock, Price
-5. When creating, you can enter **Initial stock** and select a warehouse
-6. Click **"Създай продукт"**
+5. Click **"Създай продукт"**
 
 #### Barcode Scanner
 
@@ -475,7 +475,7 @@ Quantities are not entered by hand in the ERP. Stock is read from Barsy; anythin
 
 ### Barsy sales
 
-The Barsy **Sales** screen is at `<domain>/posx2/`. Sign-in uses a personal PIN. The full description of registers, bills, payments, and fiscal operations is in Lukanet's official help: [https://www.barsyhelp.com/](https://www.barsyhelp.com/).
+{{BARSY_POS_ADDRESS}}Sign-in uses a personal PIN. The full description of registers, bills, payments, and fiscal operations is in Lukanet's official help: [https://www.barsyhelp.com/](https://www.barsyhelp.com/).
 
 Barsy is the client's own system, maintained by Lukanet. DFlowERP connects to it for reading only.
 
@@ -514,7 +514,13 @@ Technical information about the installation.
 
 ---
 
-## 14. Roles and Permissions
+## 14. Support
+
+{{SUPPORT}}
+
+---
+
+## 15. Roles and Permissions
 
 | Function | READONLY | OPERATOR | MANAGER | ADMIN | SUPER_ADMIN |
 |----------|----------|----------|---------|-------|-------------|

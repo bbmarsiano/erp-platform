@@ -76,6 +76,7 @@ const SECTION_META: Record<
       moduleId: 'integrations'
     },
     Настройки: { id: 'settings', icon: '⚙️', keywords: ['настройки', 'фирма', 'лиценз', 'профил'] },
+    Поддръжка: { id: 'support', icon: '🛠️', keywords: ['поддръжка', 'поддръжка', 'контакт'] },
     'Роли и права': { id: 'roles', icon: '🛡️', keywords: ['роли', 'права', 'readonly', 'operator'] }
   },
   en: {
@@ -127,6 +128,7 @@ const SECTION_META: Record<
       moduleId: 'integrations'
     },
     Settings: { id: 'settings', icon: '⚙️', keywords: ['settings', 'company', 'license', 'profile'] },
+    Support: { id: 'support', icon: '🛠️', keywords: ['support', 'contact', 'maintenance'] },
     'Roles and Permissions': { id: 'roles', icon: '🛡️', keywords: ['roles', 'permissions', 'readonly'] }
   }
 }
@@ -153,7 +155,11 @@ const DASHBOARD_ROW_MODULES: Record<HelpLanguage, Array<{ match: string; moduleI
 }
 
 export function applyManualVersion(markdown: string, version = APP_VERSION, appUrl?: string): string {
-  const withVersion = markdown.replaceAll('{{APP_VERSION}}', version).replaceAll('{{COVER_META}}', '')
+  const withVersion = markdown
+    .replaceAll('{{APP_VERSION}}', version)
+    .replaceAll('{{COVER_META}}', '')
+    .replaceAll('{{BARSY_POS_ADDRESS}}', '')
+    .replaceAll('{{SUPPORT}}', '')
   return appUrl ? withVersion.replaceAll('{{APP_URL}}', appUrl) : withVersion
 }
 
@@ -242,6 +248,7 @@ export function parseManualSections(markdown: string, lang: HelpLanguage, appUrl
     if (SKIP_TITLES.has(title.toLowerCase())) continue
 
     const content = (newline === -1 ? '' : chunk.slice(newline + 1)).replace(/\n---\s*$/g, '').trim()
+    if ((title === 'Поддръжка' || title === 'Support') && !content) continue
     const meta = SECTION_META[lang][title]
     sections.push({
       id: meta?.id ?? title.toLowerCase().replace(/\s+/g, '-'),

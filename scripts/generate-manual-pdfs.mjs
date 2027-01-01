@@ -110,6 +110,8 @@ const tenantSlug = args['tenant-slug'] ?? process.env.MANUAL_TENANT_SLUG
 const cliAppUrl = args['app-url'] ?? process.env.MANUAL_APP_URL
 const coverClient = general ? '' : (args.client ?? process.env.MANUAL_CLIENT ?? '')
 const coverProject = general ? '' : (args.project ?? process.env.MANUAL_PROJECT ?? '')
+const barsyUrl = general ? '' : (args['barsy-url'] ?? process.env.MANUAL_BARSY_URL ?? '')
+const support = general ? '' : (args.support ?? process.env.MANUAL_SUPPORT ?? '')
 
 let enabledModules = general ? GENERAL_MANUAL_MODULES : cliEnabled
 let licensedFeatures = general ? GENERAL_MANUAL_FEATURES : cliLicensed
@@ -146,7 +148,9 @@ for (const { src, dest, lang } of manuals) {
     enabledModules,
     licensedFeatures,
     client: coverClient,
-    project: coverProject
+    project: coverProject,
+    barsyUrl,
+    support
   })
   console.log(`Generating ${dest} (v${appVersion}, ${appUrl})...`)
   await mdToPdf(
