@@ -75,7 +75,7 @@ The dashboard is the home page after logging in.
 | 🏭 Manufacturing | Active BOMs, work orders in progress |
 | 🛒 Point of Sale | Registers, today's sales, today's revenue |
 | 💰 Finance | Outgoing invoices, revenue, receivables, payables |
-| 💾 Backup | Active policies, last backup |
+| 💾 Backup | Active policies, last backup, errors in the last seven days |
 | 🔌 Integrations | Last successful sync, last run status, recipes waiting for activation |
 
 ### Navigation
@@ -242,7 +242,7 @@ When receiving goods:
 1. Go to **Deliveries**
 2. Click **"Нова доставка"** and link to a purchase order
 3. Confirm received quantities
-4. **Потвърди доставка** → automatically creates a WMS receipt document
+4. **Потвърди доставка** → automatically creates a WMS receipt document; in this installation the document does not change stock, because quantities come from Barsy
 
 ---
 
@@ -491,26 +491,29 @@ Change your own: Email, Password, Names
 
 ### Company
 
-Company data used in invoices:
+Company data used in invoices. ADMIN and SUPER_ADMIN save:
 
-- Name, Manager
-- EIK/VAT ID, VAT number
-- Address, City, Country
-- Phone, Email
+- Name, manager
+- EIK/VAT ID, VAT number, VAT registered
+- Address, city, country
+- Phone, email
 - Bank, IBAN
-- Logo (URL)
+- Logo URL
+- Starting invoice number — only when the Finance module is off
+
+Only SUPER_ADMIN changes the identifier (slug), the enabled modules, and whether the tenant is active.
+
+The logo address must be on the same domain as the system, or a `data:` URI. Otherwise the browser does not load it.
 
 ### License
 
-Shows information about the current license:
-
-- Validity and expiry date
-- Active modules
-- Maximum number of users
+ADMIN and SUPER_ADMIN can see the license. The screen is read-only: key, status, validity and expiry date, active modules, maximum number of users. Modules and tenant status are changed by SUPER_ADMIN under **Company**.
 
 ### System
 
-Technical information about the installation.
+Technical information about the installation: version, API URL, and environment.
+
+The API documentation link asks for a separate username and password, provided by the vendor. That is not the login to the system.
 
 ---
 
@@ -530,4 +533,5 @@ Technical information about the installation.
 | Delete | ❌ | ❌ | ✅ | ✅ | ✅ |
 | User management | ❌ | ❌ | ❌ | ✅ | ✅ |
 | System settings | ❌ | ❌ | ❌ | ✅ | ✅ |
-| License and versions | ❌ | ❌ | ❌ | ❌ | ✅ |
+| View the license | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Change modules and tenant status | ❌ | ❌ | ❌ | ❌ | ✅ |
