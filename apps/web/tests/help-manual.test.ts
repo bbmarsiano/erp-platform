@@ -62,8 +62,13 @@ describe('Help manuals', () => {
     expect(bg.find((section) => section.id === 'integrations')?.content).toContain('Barsy')
     expect(bg.find((section) => section.id === 'wms')?.content).toContain('четат от Barsy')
     expect(bg.find((section) => section.id === 'barsy')?.content).toContain('https://www.barsyhelp.com/')
+    expect(bg.find((section) => section.id === 'barsy')?.content).not.toContain('posx2')
+    expect(bg.find((section) => section.id === 'wms')?.content).not.toContain('Начална наличност')
+    expect(bg.find((section) => section.id === 'support')).toBeUndefined()
     expect(bgManual).toContain('{{COVER_META}}')
     expect(enManual).toContain('{{COVER_META}}')
+    expect(bgManual).toContain('**Дата:** 2026')
+    expect(enManual).toContain('**Date:** 2026')
     expect(bg.find((section) => section.id === 'backup')?.content).toContain('Тест на възстановяване')
     expect(bg.find((section) => section.id === 'pos')?.content).toContain('Завърши продажба')
   })
@@ -102,6 +107,10 @@ describe('Help manuals', () => {
     expect(bg).toContain('1. [Въведение](#въведение)')
     expect(bg).toContain('14. [Роли и права](#роли-и-права)')
     expect(bg).not.toContain('{{COVER_META}}')
+    expect(bg).not.toContain('{{BARSY_POS_ADDRESS}}')
+    expect(bg).not.toContain('{{SUPPORT}}')
+    expect(bg).not.toContain('## 14. Поддръжка')
+    expect(bg).not.toContain('posx2')
     expect(bg).not.toContain('Възложител:')
     expect(bg).toContain(DEFAULT_APP_URL.bg)
     expect(bg).toContain('| 🛒 Точка на продажба |')
@@ -114,6 +123,8 @@ describe('Help manuals', () => {
     expect(subsectionHeadings(en)).toContain('### 13.1 Profile')
     expect(en).toContain(DEFAULT_APP_URL.en)
     expect(en).not.toContain('Contracting authority:')
+    expect(en).not.toContain('## 14. Support')
+    expect(en).not.toContain('posx2')
   })
 
   it('omits unlicensed or disabled modules and renumbers the remaining subsections', () => {
@@ -155,5 +166,38 @@ describe('Help manuals', () => {
     })
     expect(general).not.toContain('Възложител:')
     expect(general).not.toContain('Проект:')
+  })
+
+  it('prints the Barsy sales address only when --barsy-url is passed', () => {
+    const withUrl = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg,
+      barsyUrl: 'https://example.barsy.bg/posx2/'
+    })
+    expect(withUrl).toContain('https://example.barsy.bg/posx2/')
+    const general = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg
+    })
+    expect(general).not.toContain('posx2')
+    expect(general).toContain('Входът е с личен ПИН.')
+  })
+
+  it('shows the Support chapter only when support text is passed', () => {
+    const withSupport = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg,
+      support: 'За въпроси към доставчика пишете на support@example.com.'
+    })
+    expect(withSupport).toContain('## 14. Поддръжка')
+    expect(withSupport).toContain('support@example.com')
+    expect(withSupport).toContain('## 15. Роли и права')
+    const general = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg
+    })
+    expect(general).not.toContain('## 14. Поддръжка')
+    expect(general).not.toContain('[Поддръжка](#поддръжка)')
+    expect(general).toContain('## 14. Роли и права')
   })
 })

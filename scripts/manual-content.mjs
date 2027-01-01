@@ -77,6 +77,7 @@ const CHAPTER_ANCHORS = {
     Интеграции: 'интеграции',
     'Работа с Barsy и DFlowERP': 'работа-с-barsy-и-dflowerp',
     Настройки: 'настройки',
+    Поддръжка: 'поддръжка',
     'Роли и права': 'роли-и-права'
   },
   en: {
@@ -93,6 +94,7 @@ const CHAPTER_ANCHORS = {
     Integrations: 'integrations',
     'Working with Barsy and DFlowERP': 'working-with-barsy-and-dflowerp',
     Settings: 'settings',
+    Support: 'support',
     'Roles and Permissions': 'roles-and-permissions'
   }
 }
@@ -202,11 +204,25 @@ export function buildCoverMeta(lang, { client = '', project = '' } = {}) {
   return `${parts.join(' | ')}\n`
 }
 
-export function applyManualPlaceholders(markdown, { version, appUrl, client = '', project = '', lang = 'bg' }) {
+export function buildBarsyPosAddress(lang, barsyUrl = '') {
+  const url = String(barsyUrl ?? '').trim()
+  if (!url) return ''
+  if (lang === 'en') {
+    return `The Barsy **Sales** screen is at ${url}. `
+  }
+  return `Интерфейсът **Продажби** на Barsy е на адрес ${url}. `
+}
+
+export function applyManualPlaceholders(
+  markdown,
+  { version, appUrl, client = '', project = '', barsyUrl = '', support = '', lang = 'bg' }
+) {
   return markdown
     .replaceAll('{{APP_VERSION}}', version)
     .replaceAll('{{APP_URL}}', appUrl)
     .replaceAll('{{COVER_META}}', buildCoverMeta(lang, { client, project }))
+    .replaceAll('{{BARSY_POS_ADDRESS}}', buildBarsyPosAddress(lang, barsyUrl))
+    .replaceAll('{{SUPPORT}}', String(support ?? '').trim())
 }
 
 export function filterManualForInstall(markdown, lang, config) {
@@ -234,8 +250,11 @@ export function filterManualForInstall(markdown, lang, config) {
     else current.lines.push(line)
   }
 
+  const supportText = String(config.support ?? '').trim()
+  const supportTitle = lang === 'en' ? 'Support' : 'Поддръжка'
   const keptChapters = chapters.filter((chapter) => {
     if (chapter.toc) return true
+    if (chapter.title === supportTitle && !supportText) return false
     const moduleId = CHAPTER_MODULES[lang][chapter.title]
     return !moduleId || visibleModules.includes(moduleId)
   })
