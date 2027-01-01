@@ -139,7 +139,7 @@ source ~/.zprofile
 **Решение:**
 ```bash
 cd ~/Applications/DFlowERP
-npx prisma@5.22.0 generate --schema packages/db/prisma/schema.prisma
+./node_modules/.bin/prisma generate --schema packages/db/prisma/schema.prisma
 ```
 
 ### 4. `EADDRINUSE: address already in use :::3001`

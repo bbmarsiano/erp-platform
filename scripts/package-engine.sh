@@ -139,6 +139,7 @@ EOF
 # 15. install-deps.sh — run by installer after unzip
 cat > "${PACKAGE_DIR}/install-deps.sh" << 'EOF'
 #!/bin/bash
+set -e
 cd "$(dirname "$0")"
 echo "📦 Installing Node.js dependencies..."
 if ! command -v pnpm &> /dev/null; then
@@ -149,6 +150,38 @@ pnpm install --prod --shamefully-hoist
 mkdir -p node_modules/@dflow
 ln -sfn ../../packages/core node_modules/@dflow/core 2>/dev/null || true
 ln -sfn ../../packages/db node_modules/@dflow/db 2>/dev/null || true
+
+# Prisma CLI is a devDependency, so --prod does not install it.
+# Pin the CLI to the installed @prisma/client version from this package.
+PRISMA_CLIENT_VERSION="$(node -e "
+  const fs = require('fs');
+  const path = require('path');
+  const candidates = [
+    path.join('node_modules', '@prisma', 'client', 'package.json'),
+    path.join('packages', 'db', 'node_modules', '@prisma', 'client', 'package.json')
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    const version = JSON.parse(fs.readFileSync(candidate, 'utf8')).version;
+    if (version) {
+      process.stdout.write(version);
+      process.exit(0);
+    }
+  }
+  process.exit(1);
+")"
+if [ -z "${PRISMA_CLIENT_VERSION}" ]; then
+  echo "❌ Could not read the installed @prisma/client version"
+  exit 1
+fi
+echo "📦 Installing Prisma CLI ${PRISMA_CLIENT_VERSION} (pinned to @prisma/client)..."
+npm install --no-save --no-package-lock --no-fund --no-audit "prisma@${PRISMA_CLIENT_VERSION}"
+if [ ! -x "./node_modules/.bin/prisma" ]; then
+  echo "❌ Prisma CLI ${PRISMA_CLIENT_VERSION} was not installed"
+  exit 1
+fi
+echo "🔧 Generating Prisma Client..."
+./node_modules/.bin/prisma generate --schema packages/db/prisma/schema.prisma
 echo "✅ Dependencies installed"
 EOF
 chmod +x "${PACKAGE_DIR}/install-deps.sh"
@@ -156,8 +189,24 @@ chmod +x "${PACKAGE_DIR}/install-deps.sh"
 # 16. install-deps.bat (Windows)
 cat > "${PACKAGE_DIR}/install-deps.bat" << 'EOF'
 @echo off
+setlocal
 where pnpm >nul 2>nul || npm install -g pnpm@9.15.0
 pnpm install --prod --shamefully-hoist
+if not exist node_modules\@dflow mkdir node_modules\@dflow
+
+for /f "usebackq delims=" %%v in (`node -e "const fs=require('fs');const path=require('path');const candidates=[path.join('node_modules','@prisma','client','package.json'),path.join('packages','db','node_modules','@prisma','client','package.json')];for (const candidate of candidates){if(!fs.existsSync(candidate))continue;const version=JSON.parse(fs.readFileSync(candidate,'utf8')).version;if(version){process.stdout.write(version);process.exit(0)}}process.exit(1)"`) do set PRISMA_CLIENT_VERSION=%%v
+if "%PRISMA_CLIENT_VERSION%"=="" (
+  echo Could not read the installed @prisma/client version
+  exit /b 1
+)
+echo Installing Prisma CLI %PRISMA_CLIENT_VERSION% pinned to @prisma/client...
+npm install --no-save --no-package-lock --no-fund --no-audit prisma@%PRISMA_CLIENT_VERSION%
+if not exist node_modules\.bin\prisma.cmd (
+  echo Prisma CLI %PRISMA_CLIENT_VERSION% was not installed
+  exit /b 1
+)
+echo Generating Prisma Client...
+node_modules\.bin\prisma.cmd generate --schema packages\db\prisma\schema.prisma
 echo Dependencies installed
 EOF
 

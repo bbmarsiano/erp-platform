@@ -24,12 +24,15 @@
 
 След като installer завърши, трябва да изпълниш тези стъпки ръчно:
 
-### 1. Генерирай Prisma Client
+### 1. Prisma Client
+`install-deps.sh` / `install-deps.bat` инсталират Prisma CLI с версията на инсталирания `@prisma/client` и генерират клиента. Не ползвай `npx prisma` без версия — регистърът може да даде по-нова главна версия.
+
+Ако клиентът липсва:
 ```bash
 cd ~/Applications/DFlowERP  # или /opt/dflow-erp на Linux
-npx prisma@5.22.0 generate --schema packages/db/prisma/schema.prisma
+./node_modules/.bin/prisma generate --schema packages/db/prisma/schema.prisma
 ```
-✅ Без тази стъпка сървърът не може да се свърже с базата данни.
+✅ Без генериран клиент сървърът не може да се свърже с базата данни.
 
 ### 2. Стартирай сървъра
 ```bash

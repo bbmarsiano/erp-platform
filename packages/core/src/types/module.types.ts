@@ -7,12 +7,4 @@ export interface ModuleManifest {
   dependencies: string[]
   apiPrefix: string
   icon: string
-  navItems: NavItem[]
-}
-
-export interface NavItem {
-  label: string
-  path: string
-  icon: string
-  requiredRole: string[]
 }

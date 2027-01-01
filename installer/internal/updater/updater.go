@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bbmarsiano/erp-platform/installer/internal/appversion"
 	"github.com/bbmarsiano/erp-platform/installer/internal/config"
 	"github.com/bbmarsiano/erp-platform/installer/internal/engine"
 	"github.com/bbmarsiano/erp-platform/installer/internal/license"
@@ -16,7 +17,7 @@ import (
 	"github.com/fatih/color"
 )
 
-const CURRENT_VERSION = "0.9.4"
+const CURRENT_VERSION = appversion.Version
 
 func Run(licenseServerURL, licenseKey, githubRepo string) error {
 	color.Cyan("\n🔄 DFlowERP Updater")

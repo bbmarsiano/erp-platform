@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mdToPdf } from 'md-to-pdf'
@@ -10,6 +10,7 @@ import {
   GENERAL_MANUAL_MODULES,
   filterManualForInstall
 } from './manual-content.mjs'
+import { buildManualsFingerprint, manualsHashPath, readAppVersion } from './manual-pdfs.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(root, 'apps/web/public/docs')
@@ -92,12 +93,7 @@ function queryInstallConfig(databaseUrl, tenantSlug) {
 loadEnvFile(join(root, '.env'))
 const args = parseArgs(process.argv.slice(2))
 
-const versionSource = readFileSync(join(root, 'apps/web/src/version.ts'), 'utf8')
-const versionMatch = versionSource.match(/APP_VERSION\s*=\s*'([^']+)'/)
-if (!versionMatch) {
-  throw new Error('APP_VERSION not found in apps/web/src/version.ts')
-}
-const appVersion = versionMatch[1]
+const appVersion = readAppVersion(root)
 const chromeCandidates = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -158,6 +154,11 @@ for (const { src, dest, lang } of manuals) {
     }
   )
   console.log(`✓ ${dest}`)
+}
+
+if (general) {
+  writeFileSync(manualsHashPath, `${JSON.stringify(await buildManualsFingerprint(root), null, 2)}\n`)
+  console.log(`✓ ${manualsHashPath}`)
 }
 
 console.log('Done.')

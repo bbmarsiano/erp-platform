@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify'
+import { readAppVersion } from '../version'
 
 const healthRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   fastify.get(
@@ -34,7 +35,7 @@ const healthRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         success: true,
         data: {
           status: 'ok',
-          version: '0.9.4',
+          version: readAppVersion(),
           timestamp: new Date().toISOString(),
           loadedModules: fastify.loadedModules,
           skippedModules: fastify.skippedModules,

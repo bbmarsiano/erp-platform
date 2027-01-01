@@ -13,8 +13,7 @@ import {
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const bgManual = readFileSync(join(repoRoot, 'docs/manual/bg/manual.md'), 'utf8')
 const enManual = readFileSync(join(repoRoot, 'docs/manual/en/manual.md'), 'utf8')
-const versionSource = readFileSync(join(repoRoot, 'apps/web/src/version.ts'), 'utf8')
-const appVersion = versionSource.match(/APP_VERSION\s*=\s*'([^']+)'/)?.[1]
+const appVersion = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).version as string
 
 const allModules = {
   version: appVersion,

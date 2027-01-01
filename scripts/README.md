@@ -44,3 +44,5 @@ node scripts/generate-manual-pdfs.mjs \
 Същото може през `MANUAL_ENABLED_MODULES` и `MANUAL_LICENSED_FEATURES`.
 
 След клиентско генериране върнете общите PDF-и с `--general`, преди да ги комитнете.
+
+`--general` записва и `apps/web/public/docs/manuals.sha256`. CI и `pnpm test` пускат `node scripts/check-manual-pdfs.mjs` и се провалят, ако комитнатите PDF-и не отговарят на текущия markdown.

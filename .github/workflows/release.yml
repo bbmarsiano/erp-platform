@@ -55,7 +55,13 @@ jobs:
 
       - name: Build all platforms
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
+          VERSION=$(node -p "require('./package.json').version")
+          TAG_VERSION=${GITHUB_REF_NAME#v}
+          if [ "${TAG_VERSION}" != "${VERSION}" ]; then
+            echo "Git tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+            exit 1
+          fi
+          node scripts/write-go-version.mjs
           cd installer
           mkdir -p dist
           GOOS=windows GOARCH=amd64 go build -ldflags="-s -w -X main.VERSION=${VERSION}" -o dist/dflow-installer-windows-amd64.exe .

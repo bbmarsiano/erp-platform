@@ -118,9 +118,36 @@ jobs:
           go-version: '1.22'
           cache-dependency-path: installer/go.sum
 
+      - name: Embed version from package.json
+        run: node scripts/write-go-version.mjs
+
+      - name: Fail if generated installer version drifted
+        run: git diff --exit-code -- installer/internal/appversion/version.go
+
       - name: Build installer (linux)
         run: |
           cd installer
           go build -o /tmp/dflow-installer-test .
           echo "✅ Installer compiles successfully"
+
+  manuals:
+    name: Manual PDF check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check committed PDFs against markdown
+        run: node scripts/check-manual-pdfs.mjs
 

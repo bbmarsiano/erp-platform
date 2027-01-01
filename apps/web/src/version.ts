@@ -1,1 +1,3 @@
-export const APP_VERSION = '0.9.4'
+import rootPackage from '../../../package.json'
+
+export const APP_VERSION = rootPackage.version

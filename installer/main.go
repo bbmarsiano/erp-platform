@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/bbmarsiano/erp-platform/installer/internal/appversion"
 	"github.com/bbmarsiano/erp-platform/installer/internal/config"
 	"github.com/bbmarsiano/erp-platform/installer/internal/engine"
 	"github.com/bbmarsiano/erp-platform/installer/internal/license"
@@ -18,7 +19,7 @@ import (
 	"github.com/fatih/color"
 )
 
-var VERSION = "0.9.4"
+var VERSION = appversion.Version
 
 const LICENSE_SERVER = "https://lvhraynmvyvancqyezef.supabase.co"
 const GITHUB_REPO = "bbmarsiano/erp-platform"

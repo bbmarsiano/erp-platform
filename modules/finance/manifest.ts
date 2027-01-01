@@ -8,15 +8,5 @@ export const financeManifest: ModuleManifest = {
   requiredFeature: 'module:finance',
   dependencies: [],
   apiPrefix: '/api/finance',
-  icon: 'Landmark',
-  navItems: [
-    { label: 'Табло', path: '/finance', icon: 'LayoutDashboard', requiredRole: ['SUPER_ADMIN', 'MANAGER'] },
-    { label: 'Клиенти', path: '/finance/customers', icon: 'Users', requiredRole: ['SUPER_ADMIN', 'MANAGER'] },
-    {
-      label: 'Сметкоплан',
-      path: '/finance/chart-of-accounts',
-      icon: 'ListTree',
-      requiredRole: ['SUPER_ADMIN', 'MANAGER']
-    }
-  ]
+  icon: 'Landmark'
 }
