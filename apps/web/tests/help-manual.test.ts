@@ -62,7 +62,7 @@ describe('Help manuals', () => {
     expect(bg.find((section) => section.id === 'integrations')?.content).toContain('Barsy')
     expect(bg.find((section) => section.id === 'wms')?.content).toContain('четат от Barsy')
     expect(bg.find((section) => section.id === 'barsy')?.content).toContain('https://www.barsyhelp.com/')
-    expect(bg.find((section) => section.id === 'barsy')?.content).not.toContain('posx2')
+    expect(bg.find((section) => section.id === 'barsy')?.content).toContain('<домейн>/posx2/')
     expect(bg.find((section) => section.id === 'wms')?.content).not.toContain('Начална наличност')
     expect(bg.find((section) => section.id === 'support')).toBeUndefined()
     expect(bgManual).toContain('{{COVER_META}}')
@@ -110,7 +110,7 @@ describe('Help manuals', () => {
     expect(bg).not.toContain('{{BARSY_POS_ADDRESS}}')
     expect(bg).not.toContain('{{SUPPORT}}')
     expect(bg).not.toContain('## 14. Поддръжка')
-    expect(bg).not.toContain('posx2')
+    expect(bg).toContain('`<домейн>/posx2/`')
     expect(bg).not.toContain('Възложител:')
     expect(bg).toContain(DEFAULT_APP_URL.bg)
     expect(bg).toContain('| 🛒 Точка на продажба |')
@@ -124,7 +124,7 @@ describe('Help manuals', () => {
     expect(en).toContain(DEFAULT_APP_URL.en)
     expect(en).not.toContain('Contracting authority:')
     expect(en).not.toContain('## 14. Support')
-    expect(en).not.toContain('posx2')
+    expect(en).toContain('`<domain>/posx2/`')
   })
 
   it('omits unlicensed or disabled modules and renumbers the remaining subsections', () => {
@@ -174,12 +174,13 @@ describe('Help manuals', () => {
       appUrl: DEFAULT_APP_URL.bg,
       barsyUrl: 'https://example.barsy.bg/posx2/'
     })
-    expect(withUrl).toContain('https://example.barsy.bg/posx2/')
+    expect(withUrl).toContain('[https://example.barsy.bg/posx2/](https://example.barsy.bg/posx2/)')
     const general = filterManualForInstall(bgManual, 'bg', {
       ...allModules,
       appUrl: DEFAULT_APP_URL.bg
     })
-    expect(general).not.toContain('posx2')
+    expect(general).toContain('`<домейн>/posx2/`')
+    expect(general).toContain('Интерфейсът **Продажби** на Barsy е на адрес')
     expect(general).toContain('Входът е с личен ПИН.')
   })
 
@@ -199,5 +200,77 @@ describe('Help manuals', () => {
     expect(general).not.toContain('## 14. Поддръжка')
     expect(general).not.toContain('[Поддръжка](#поддръжка)')
     expect(general).toContain('## 14. Роли и права')
+  })
+})
+
+function tocEntries(markdown: string) {
+  return [...markdown.matchAll(/^(\d+)\. \[([^\]]+)\]\([^)]+\)$/gm)].map((match) => ({
+    number: Number(match[1]),
+    title: match[2]
+  }))
+}
+
+function chapterEntries(markdown: string) {
+  return [...markdown.matchAll(/^## (\d+)\. (.+)$/gm)].map((match) => ({
+    number: Number(match[1]),
+    title: match[2]
+  }))
+}
+
+describe('Manual chapter numbering', () => {
+  const manuals = [
+    { lang: 'bg' as const, source: bgManual, supportTitle: 'Поддръжка', rolesTitle: 'Роли и права', appUrl: DEFAULT_APP_URL.bg },
+    {
+      lang: 'en' as const,
+      source: enManual,
+      supportTitle: 'Support',
+      rolesTitle: 'Roles and Permissions',
+      appUrl: DEFAULT_APP_URL.en
+    }
+  ]
+
+  it.each(manuals)('keeps TOC numbers aligned with chapter headings when support is present ($lang)', ({
+    lang,
+    source,
+    supportTitle,
+    rolesTitle,
+    appUrl
+  }) => {
+    const filtered = filterManualForInstall(source, lang, {
+      ...allModules,
+      appUrl,
+      support: lang === 'en' ? 'Contact the vendor at support@example.com.' : 'За въпроси към доставчика пишете на support@example.com.'
+    })
+    const toc = tocEntries(filtered)
+    const chapters = chapterEntries(filtered)
+    expect(toc.map((entry) => entry.number)).toEqual(chapters.map((entry) => entry.number))
+    expect(toc.map((entry) => entry.title)).toEqual(chapters.map((entry) => entry.title))
+    const lastTwo = chapters.slice(-2)
+    expect(lastTwo.map((entry) => entry.title)).toEqual([supportTitle, rolesTitle])
+    expect(toc.slice(-2).map((entry) => entry.number)).toEqual(lastTwo.map((entry) => entry.number))
+    expect(filtered).toContain(`${lastTwo[0].number}. [${supportTitle}]`)
+    expect(filtered).toContain(`${lastTwo[1].number}. [${rolesTitle}]`)
+  })
+
+  it.each(manuals)('omits Support from headings and TOC when support is empty ($lang)', ({
+    lang,
+    source,
+    supportTitle,
+    rolesTitle,
+    appUrl
+  }) => {
+    const filtered = filterManualForInstall(source, lang, {
+      ...allModules,
+      appUrl
+    })
+    const toc = tocEntries(filtered)
+    const chapters = chapterEntries(filtered)
+    expect(toc.map((entry) => entry.number)).toEqual(chapters.map((entry) => entry.number))
+    expect(toc.map((entry) => entry.title)).toEqual(chapters.map((entry) => entry.title))
+    expect(chapters.some((entry) => entry.title === supportTitle)).toBe(false)
+    expect(toc.some((entry) => entry.title === supportTitle)).toBe(false)
+    expect(chapters.at(-1)?.title).toBe(rolesTitle)
+    expect(toc.at(-1)?.title).toBe(rolesTitle)
+    expect(toc.at(-1)?.number).toBe(chapters.at(-1)?.number)
   })
 })

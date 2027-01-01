@@ -154,11 +154,20 @@ const DASHBOARD_ROW_MODULES: Record<HelpLanguage, Array<{ match: string; moduleI
   ]
 }
 
-export function applyManualVersion(markdown: string, version = APP_VERSION, appUrl?: string): string {
+export function applyManualVersion(
+  markdown: string,
+  version = APP_VERSION,
+  appUrl?: string,
+  lang: HelpLanguage = 'bg'
+): string {
+  const barsyAddress =
+    lang === 'en'
+      ? 'The Barsy **Sales** screen is at `<domain>/posx2/`. '
+      : 'Интерфейсът **Продажби** на Barsy е на адрес `<домейн>/posx2/`. '
   const withVersion = markdown
     .replaceAll('{{APP_VERSION}}', version)
     .replaceAll('{{COVER_META}}', '')
-    .replaceAll('{{BARSY_POS_ADDRESS}}', '')
+    .replaceAll('{{BARSY_POS_ADDRESS}}', barsyAddress)
     .replaceAll('{{SUPPORT}}', '')
   return appUrl ? withVersion.replaceAll('{{APP_URL}}', appUrl) : withVersion
 }
@@ -237,7 +246,7 @@ export function filterDashboardRows(content: string, lang: HelpLanguage, visible
 }
 
 export function parseManualSections(markdown: string, lang: HelpLanguage, appUrl?: string): HelpSection[] {
-  const source = applyManualVersion(markdown, APP_VERSION, appUrl)
+  const source = applyManualVersion(markdown, APP_VERSION, appUrl, lang)
   const chunks = source.split(/^## /m).slice(1)
   const sections: HelpSection[] = []
 
