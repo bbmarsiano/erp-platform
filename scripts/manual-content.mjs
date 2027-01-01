@@ -206,11 +206,12 @@ export function buildCoverMeta(lang, { client = '', project = '' } = {}) {
 
 export function buildBarsyPosAddress(lang, barsyUrl = '') {
   const url = String(barsyUrl ?? '').trim()
-  if (!url) return ''
   if (lang === 'en') {
-    return `The Barsy **Sales** screen is at ${url}. `
+    const address = url ? `[${url}](${url})` : '`<domain>/posx2/`'
+    return `The Barsy **Sales** screen is at ${address}. `
   }
-  return `Интерфейсът **Продажби** на Barsy е на адрес ${url}. `
+  const address = url ? `[${url}](${url})` : '`<домейн>/posx2/`'
+  return `Интерфейсът **Продажби** на Barsy е на адрес ${address}. `
 }
 
 export function applyManualPlaceholders(
