@@ -141,7 +141,8 @@ Each warehouse has locations (e.g. A-01, B-02) for precise stock tracking.
 2. Click **"Нов продукт"**
 3. Fill in: Code, Name, Unit of measure
 4. Optional: Barcode, Minimum stock, Price
-5. Click **"Създай продукт"**
+5. Leave **Начална наличност** empty
+6. Click **"Създай продукт"**
 
 #### Barcode Scanner
 
@@ -166,7 +167,7 @@ Use the dropdown at the top right to filter by a specific warehouse.
 
 ### Приходни
 
-Quantities come from Barsy and are not entered by hand in the ERP. Receipt documents do not control stock in this installation.
+Quantities come from Barsy and are not entered by hand in the ERP. The document changes the number in the ERP, but the change is not kept: at the next sync the stock returns to the Barsy value. Quantities are kept in Barsy.
 
 #### Creating a receipt document
 
@@ -179,7 +180,7 @@ Quantities come from Barsy and are not entered by hand in the ERP. Receipt docum
 
 ### Експедиции
 
-Quantities come from Barsy and are not entered by hand in the ERP. Issue documents do not control stock in this installation.
+Quantities come from Barsy and are not entered by hand in the ERP. The document changes the number in the ERP, but the change is not kept: at the next sync the stock returns to the Barsy value. Quantities are kept in Barsy. Confirmation returns an error when stock in the ERP is insufficient. This is resolved in Barsy, not in the ERP.
 
 Same process as Приходни, but for outgoing goods. The button is **"Нова експедиция"**.
 
@@ -242,7 +243,7 @@ When receiving goods:
 1. Go to **Deliveries**
 2. Click **"Нова доставка"** and link to a purchase order
 3. Confirm received quantities
-4. **Потвърди доставка** → automatically creates a WMS receipt document; in this installation the document does not change stock, because quantities come from Barsy
+4. **Потвърди доставка** → automatically creates a WMS receipt document. The document changes the number in the ERP, but the change is not kept: at the next sync the stock returns to the Barsy value. Quantities are kept in Barsy.
 
 ---
 
@@ -277,6 +278,8 @@ A BOM describes what materials are needed to produce a finished product.
 | ⚙️ In Progress | Production started |
 | ✅ Completed | Production finished |
 | ❌ Cancelled | Work order cancelled |
+
+Completion issues the materials and receives the finished product. This change is also reverted at the next sync.
 
 ---
 
@@ -471,7 +474,7 @@ A change reaches the ERP within 15 minutes. A new item is created in the system.
 
 ### What is not done in the ERP
 
-Quantities are not entered by hand in the ERP. Stock is read from Barsy; anything typed in manually is overwritten at the next sync.
+Stock is not kept in the ERP. Every change made here is temporary.
 
 ### Barsy sales
 
