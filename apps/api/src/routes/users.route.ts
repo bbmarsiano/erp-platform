@@ -182,7 +182,7 @@ const usersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
     }
   )
 
-  // PUT /api/tenant — update tenant (name, logoUrl)
+  // PUT /api/tenant — update tenant company settings
   fastify.put(
     '/tenant',
     {
@@ -190,13 +190,16 @@ const usersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
       preHandler: [authenticate]
     },
     async (request, reply) => {
-      if (request.user.role !== 'SUPER_ADMIN') {
-        return reply
-          .status(403)
-          .send({ success: false, error: 'Само Супер Админ може да променя настройките на фирмата' })
+      const role = request.user.role
+      if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+        return reply.status(403).send({ success: false, error: 'Нямате права да променяте настройките на фирмата' })
       }
+
       const body = request.body as {
+        id?: string
+        tenantId?: string
         name?: string
+        slug?: string
         logoUrl?: string | null
         address?: string
         eik?: string
@@ -210,6 +213,25 @@ const usersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         bankName?: string
         bankIban?: string
         posInvoiceStartNumber?: number
+        posInvoiceLastNumber?: number
+        enabledModules?: string[]
+        isActive?: boolean
+      }
+
+      if (
+        (body.id !== undefined && body.id !== request.user.tenantId) ||
+        (body.tenantId !== undefined && body.tenantId !== request.user.tenantId)
+      ) {
+        return reply.status(403).send({ success: false, error: 'Не можете да променяте данните на друг наемател' })
+      }
+
+      const reservedFields = ['slug', 'enabledModules', 'isActive', 'posInvoiceLastNumber'] as const
+      const reservedPresent = reservedFields.filter((field) => body[field] !== undefined)
+      if (role !== 'SUPER_ADMIN' && reservedPresent.length > 0) {
+        return reply.status(403).send({
+          success: false,
+          error: 'Само SUPER_ADMIN може да променя самоличността и лиценза на наемателя'
+        })
       }
 
       const existingTenant = await prisma.tenant.findUnique({
@@ -231,6 +253,13 @@ const usersRoute: FastifyPluginAsync = async (fastify: FastifyInstance) => {
         ...(body.email !== undefined && { email: body.email }),
         ...(body.bankName !== undefined && { bankName: body.bankName }),
         ...(body.bankIban !== undefined && { bankIban: body.bankIban })
+      }
+
+      if (role === 'SUPER_ADMIN') {
+        if (body.slug !== undefined) updateData.slug = body.slug
+        if (body.enabledModules !== undefined) updateData.enabledModules = body.enabledModules
+        if (body.isActive !== undefined) updateData.isActive = body.isActive
+        if (body.posInvoiceLastNumber !== undefined) updateData.posInvoiceLastNumber = body.posInvoiceLastNumber
       }
 
       if (body.posInvoiceStartNumber !== undefined) {

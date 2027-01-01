@@ -207,11 +207,25 @@ function LicenseSettings() {
   )
 }
 
+function companySaveError(error: unknown): string {
+  const raw =
+    typeof error === 'object' &&
+    error !== null &&
+    'response' in error &&
+    typeof (error as { response?: { data?: { error?: unknown } } }).response?.data?.error === 'string'
+      ? (error as { response: { data: { error: string } } }).response.data.error
+      : ''
+  return raw.trim() || 'Грешка при запис на настройките на фирмата'
+}
+
 function CompanySettings() {
+  const user = useAuthStore((s) => s.user)
   const enabledModules = useAuthStore((s) => s.enabledModules)
   const financeEnabled = isFinanceModuleEnabledForTenant({ enabledModules })
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN'
   const [form, setForm] = useState({
     name: '',
+    slug: '',
     logoUrl: '',
     address: '',
     eik: '',
@@ -224,10 +238,14 @@ function CompanySettings() {
     email: '',
     bankName: '',
     bankIban: '',
-    posInvoiceStartNumber: 1
+    posInvoiceStartNumber: 1,
+    enabledModules: '',
+    isActive: true
   })
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [logoError, setLogoError] = useState('')
 
   useEffect(() => {
     api
@@ -236,6 +254,7 @@ function CompanySettings() {
         const t = r.data.data
         setForm({
           name: t.name || '',
+          slug: t.slug || '',
           logoUrl: t.logoUrl || '',
           address: t.address || '',
           eik: t.eik || '',
@@ -248,21 +267,60 @@ function CompanySettings() {
           email: t.email || '',
           bankName: t.bankName || '',
           bankIban: t.bankIban || '',
-          posInvoiceStartNumber: t.posInvoiceStartNumber ?? 1
+          posInvoiceStartNumber: t.posInvoiceStartNumber ?? 1,
+          enabledModules: Array.isArray(t.enabledModules) ? t.enabledModules.join(', ') : '',
+          isActive: t.isActive !== false
         })
+        setLogoError('')
         if (Array.isArray(t.enabledModules)) {
           useAuthStore.getState().setEnabledModules(t.enabledModules)
         }
       })
-      .catch(() => {})
+      .catch((error) => setSaveError(companySaveError(error)))
   }, [])
 
   const save = async () => {
     setSaving(true)
-    await api.put('/api/tenant', form)
-    setSaved(true)
-    setSaving(false)
-    setTimeout(() => setSaved(false), 3000)
+    setSaveError('')
+    try {
+      const payload = {
+        name: form.name,
+        logoUrl: form.logoUrl,
+        address: form.address,
+        eik: form.eik,
+        vatNumber: form.vatNumber,
+        vatRegistered: form.vatRegistered,
+        mol: form.mol,
+        city: form.city,
+        country: form.country,
+        phone: form.phone,
+        email: form.email,
+        bankName: form.bankName,
+        bankIban: form.bankIban,
+        posInvoiceStartNumber: form.posInvoiceStartNumber,
+        ...(isSuperAdmin
+          ? {
+              slug: form.slug,
+              enabledModules: form.enabledModules
+                .split(',')
+                .map((item) => item.trim())
+                .filter(Boolean),
+              isActive: form.isActive
+            }
+          : {})
+      }
+      const response = await api.put('/api/tenant', payload)
+      if (Array.isArray(response.data?.data?.enabledModules)) {
+        useAuthStore.getState().setEnabledModules(response.data.data.enabledModules)
+      }
+      setSaved(true)
+      setTimeout(() => setSaved(false), 3000)
+    } catch (error) {
+      setSaved(false)
+      setSaveError(companySaveError(error))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const fieldStyle: React.CSSProperties = {
@@ -308,6 +366,62 @@ function CompanySettings() {
       <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 20px' }}>
         Тези данни се използват във фактури
       </p>
+
+      {saveError ? (
+        <div
+          style={{
+            marginBottom: 16,
+            padding: '10px 12px',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: 8,
+            color: '#b91c1c',
+            fontSize: 13
+          }}
+        >
+          {saveError}
+        </div>
+      ) : null}
+
+      {section('Самоличност на наемателя')}
+      <p style={{ fontSize: 12, color: '#6b7280', margin: '0 0 12px', lineHeight: 1.5 }}>
+        Идентификаторът, модулите и статусът определят самоличността и лиценза на наемателя. Само SUPER_ADMIN
+        може да ги променя.
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+        <div>
+          <label style={labelStyle}>Идентификатор (slug)</label>
+          <input
+            value={form.slug}
+            disabled={!isSuperAdmin}
+            onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
+            style={{ ...fieldStyle, background: isSuperAdmin ? 'white' : '#f9fafb', color: isSuperAdmin ? '#0f172a' : '#6b7280' }}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>Активен наемател</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: isSuperAdmin ? '#0f172a' : '#6b7280' }}>
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              disabled={!isSuperAdmin}
+              onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+              style={{ width: 16, height: 16 }}
+            />
+            Наемателят е активен
+          </label>
+        </div>
+      </div>
+      <div style={{ marginBottom: 12 }}>
+        <label style={labelStyle}>Включени модули</label>
+        <input
+          value={form.enabledModules}
+          disabled={!isSuperAdmin}
+          onChange={(e) => setForm((f) => ({ ...f, enabledModules: e.target.value }))}
+          placeholder="wms, scm, mes, pos, backup"
+          style={{ ...fieldStyle, background: isSuperAdmin ? 'white' : '#f9fafb', color: isSuperAdmin ? '#0f172a' : '#6b7280' }}
+        />
+      </div>
 
       {section('Основни данни')}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -464,22 +578,31 @@ function CompanySettings() {
         <label style={labelStyle}>URL на лого</label>
         <input
           value={form.logoUrl}
-          onChange={(e) => setForm((f) => ({ ...f, logoUrl: e.target.value }))}
-          placeholder="https://example.com/logo.png"
+          onChange={(e) => {
+            setLogoError('')
+            setForm((f) => ({ ...f, logoUrl: e.target.value }))
+          }}
+          placeholder="/logo.png или data:image/png;base64,..."
           style={fieldStyle}
           onFocus={(e) => (e.target.style.borderColor = '#7c3aed')}
           onBlur={(e) => (e.target.style.borderColor = '#e5e7eb')}
         />
-        {form.logoUrl && (
+        <p style={{ fontSize: 12, color: '#6b7280', marginTop: 8, lineHeight: 1.5 }}>
+          Адресът трябва да е от същия домейн или вградени данни (`data:`). Външни адреси няма да се заредят.
+        </p>
+        {form.logoUrl ? (
           <img
+            key={form.logoUrl}
             src={form.logoUrl}
-            alt="preview"
+            alt="Преглед на логото"
             style={{ marginTop: 8, maxHeight: 40, objectFit: 'contain' }}
-            onError={(e) => {
-              ;(e.target as HTMLImageElement).style.display = 'none'
-            }}
+            onLoad={() => setLogoError('')}
+            onError={() => setLogoError('Логото не може да бъде заредено.')}
           />
-        )}
+        ) : null}
+        {logoError ? (
+          <div style={{ marginTop: 8, fontSize: 13, color: '#b91c1c' }}>{logoError}</div>
+        ) : null}
       </div>
 
       {!financeEnabled ? (
@@ -504,6 +627,22 @@ function CompanySettings() {
             </p>
           </div>
         </>
+      ) : null}
+
+      {saveError ? (
+        <div
+          style={{
+            marginBottom: 12,
+            padding: '10px 12px',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: 8,
+            color: '#b91c1c',
+            fontSize: 13
+          }}
+        >
+          {saveError}
+        </div>
       ) : null}
 
       <button
@@ -659,13 +798,13 @@ export default function Settings() {
           <div style={{ display: 'grid', gap: 12, fontSize: 14 }}>
             {[
               { label: 'Версия', value: `DFlowERP v${APP_VERSION}` },
-              { label: 'API URL', value: import.meta.env.VITE_API_URL || 'http://localhost:3001' },
+              { label: 'API URL', value: window.location.origin },
               { label: 'Среда', value: import.meta.env.MODE },
               {
                 label: 'API Документация',
                 value: (
                   <a
-                    href={`${import.meta.env.VITE_API_URL || 'http://localhost:3001'}/docs`}
+                    href={`${window.location.origin}/docs`}
                     target="_blank"
                     rel="noreferrer"
                     style={{ color: '#2563eb' }}
