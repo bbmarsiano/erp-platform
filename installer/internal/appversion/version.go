@@ -3,4 +3,4 @@
 package appversion
 
 // Version is the platform version embedded at compile time from the root package.json.
-const Version = "0.9.4"
+const Version = "0.9.5"
