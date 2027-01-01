@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { applyManualVersion, parseManualSections } from '../src/lib/helpManual'
+import {
+  DEFAULT_APP_URL,
+  GENERAL_MANUAL_FEATURES,
+  GENERAL_MANUAL_MODULES,
+  filterManualForInstall
+} from '../../../scripts/manual-content.mjs'
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..')
+const bgManual = readFileSync(join(repoRoot, 'docs/manual/bg/manual.md'), 'utf8')
+const enManual = readFileSync(join(repoRoot, 'docs/manual/en/manual.md'), 'utf8')
+const versionSource = readFileSync(join(repoRoot, 'apps/web/src/version.ts'), 'utf8')
+const appVersion = versionSource.match(/APP_VERSION\s*=\s*'([^']+)'/)?.[1]
+
+const allModules = {
+  version: appVersion,
+  appUrl: 'http://erp.example:3001',
+  enabledModules: GENERAL_MANUAL_MODULES,
+  licensedFeatures: GENERAL_MANUAL_FEATURES
+}
+
+function chapterHeadings(markdown: string) {
+  return [...markdown.matchAll(/^## \d+\. .+$/gm)].map((match) => match[0])
+}
+
+function subsectionHeadings(markdown: string) {
+  return [...markdown.matchAll(/^### \d+\.\d+ .+$/gm)].map((match) => match[0])
+}
+
+describe('Help manuals', () => {
+  it('reads the cover version from APP_VERSION', () => {
+    expect(appVersion).toBeTruthy()
+    expect(bgManual).toContain('{{APP_VERSION}}')
+    expect(enManual).toContain('{{APP_VERSION}}')
+    expect(applyManualVersion(bgManual, appVersion)).toContain(`**Версия:** ${appVersion}`)
+    expect(applyManualVersion(enManual, appVersion)).toContain(`**Version:** ${appVersion}`)
+  })
+
+  it('parses the same module sections the help screen shows', () => {
+    const bg = parseManualSections(bgManual, 'bg')
+    const en = parseManualSections(enManual, 'en')
+    expect(bg.map((section) => section.id)).toEqual([
+      'intro',
+      'login',
+      'dashboard',
+      'users',
+      'wms',
+      'scm',
+      'mes',
+      'pos',
+      'finance',
+      'backup',
+      'integrations',
+      'settings',
+      'roles'
+    ])
+    expect(en.map((section) => section.id)).toEqual(bg.map((section) => section.id))
+    expect(bg.find((section) => section.id === 'integrations')?.content).toContain('Barsy')
+    expect(bg.find((section) => section.id === 'backup')?.content).toContain('Тест на възстановяване')
+    expect(bg.find((section) => section.id === 'pos')?.content).toContain('Завърши продажба')
+  })
+
+  it('keeps subsection numbers aligned with chapters when every module is present', () => {
+    const bg = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.bg
+    })
+    const en = filterManualForInstall(enManual, 'en', {
+      ...allModules,
+      appUrl: DEFAULT_APP_URL.en
+    })
+
+    expect(chapterHeadings(bg)).toEqual([
+      '## 1. Въведение',
+      '## 2. Вход в системата',
+      '## 3. Табло (Dashboard)',
+      '## 4. Потребители',
+      '## 5. Складово стопанство (WMS)',
+      '## 6. Верига на доставките (SCM)',
+      '## 7. Производство (MES)',
+      '## 8. Точка на продажба (POS)',
+      '## 9. Финанси',
+      '## 10. Архивиране',
+      '## 11. Интеграции',
+      '## 12. Настройки',
+      '## 13. Роли и права'
+    ])
+    expect(subsectionHeadings(bg)).toContain('### 8.1 Каса (терминал)')
+    expect(subsectionHeadings(bg)).toContain('### 10.1 Политики')
+    expect(subsectionHeadings(bg)).toContain('### 11.1 Какво се синхронизира')
+    expect(subsectionHeadings(bg)).toContain('### 12.1 Профил')
+    expect(bg).toContain('1. [Въведение](#въведение)')
+    expect(bg).toContain('13. [Роли и права](#роли-и-права)')
+    expect(bg).toContain(DEFAULT_APP_URL.bg)
+    expect(bg).toContain('| 🛒 Точка на продажба |')
+    expect(bg).toContain('| 💰 Финанси |')
+
+    expect(chapterHeadings(en)).toContain('## 8. Point of Sale (POS)')
+    expect(chapterHeadings(en)).toContain('## 10. Backup')
+    expect(subsectionHeadings(en)).toContain('### 10.1 Policies')
+    expect(subsectionHeadings(en)).toContain('### 12.1 Profile')
+    expect(en).toContain(DEFAULT_APP_URL.en)
+  })
+
+  it('omits unlicensed or disabled modules and renumbers the remaining subsections', () => {
+    const filtered = filterManualForInstall(bgManual, 'bg', {
+      ...allModules,
+      enabledModules: ['wms', 'scm', 'mes', 'backup'],
+      licensedFeatures: ['module:wms', 'module:scm', 'module:mes', 'module:backup']
+    })
+    expect(filtered).not.toContain('## 9. Финанси')
+    expect(filtered).not.toContain('| 💰 Финанси |')
+    expect(filtered).not.toContain('Интеграции')
+    expect(filtered).not.toContain('Точка на продажба')
+    expect(filtered).toContain('## 8. Архивиране')
+    expect(filtered).toContain('### 8.1 Политики')
+    expect(filtered).toContain('### 8.2 История')
+    expect(filtered).toContain('### 8.3 Точки за възстановяване')
+    expect(filtered).not.toContain('### 9.1 Политики')
+    expect(filtered).not.toContain('### 10.1 Политики')
+    expect(filtered).toContain('## 9. Настройки')
+    expect(filtered).toContain('### 9.1 Профил')
+    expect(filtered).toContain('## 10. Роли и права')
+    expect(filtered).toContain('8. [Архивиране](#архивиране)')
+    expect(filtered).toContain('10. [Роли и права](#роли-и-права)')
+    expect(filtered).toContain('http://erp.example:3001')
+  })
+})

@@ -1,0 +1,18 @@
+table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+thead {
+  display: table-header-group;
+}
+
+tr,
+td,
+th {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}

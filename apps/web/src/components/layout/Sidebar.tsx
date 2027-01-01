@@ -60,8 +60,8 @@ const navGroups: NavGroup[] = [
       { label: 'Складове', path: '/wms/warehouses' },
       { label: 'Продукти', path: '/wms/products' },
       { label: 'Наличности', path: '/wms/stock' },
-      { label: 'Приемане', path: '/wms/receipts' },
-      { label: 'Изпращане', path: '/wms/issues' },
+      { label: 'Приходни', path: '/wms/receipts' },
+      { label: 'Експедиции', path: '/wms/issues' },
       { label: 'Движения', path: '/wms/movements' },
       { label: 'Справки', path: '/wms/reports' }
     ]
@@ -85,7 +85,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: 'Табло', path: '/mes' },
       { label: 'Рецептури (BOM)', path: '/mes/bom' },
-      { label: 'Производствени нар.', path: '/mes/orders' },
+      { label: 'Производствени нареждания', path: '/mes/orders' },
       { label: 'Справки', path: '/mes/reports' }
     ]
   },

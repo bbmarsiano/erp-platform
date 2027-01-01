@@ -1,6 +1,6 @@
 # DFlowERP — User Manual
 
-**Version:** 0.3.0 | **Language:** English | **Date:** 2026
+**Version:** {{APP_VERSION}} | **Language:** English | **Date:** 2026
 
 ---
 
@@ -14,9 +14,11 @@
 6. [Supply Chain Management (SCM)](#supply-chain-management-scm)
 7. [Manufacturing (MES)](#manufacturing-mes)
 8. [Point of Sale (POS)](#point-of-sale-pos)
-9. [Backup](#backup)
-10. [Settings](#settings)
-11. [Roles and Permissions](#roles-and-permissions)
+9. [Finance](#finance)
+10. [Backup](#backup)
+11. [Integrations](#integrations)
+12. [Settings](#settings)
+13. [Roles and Permissions](#roles-and-permissions)
 
 ---
 
@@ -36,7 +38,7 @@ The system runs entirely in the browser and does not require additional software
 
 ### System Access
 
-The system is available at: `http://[server-IP-address]:3001`
+The system is available at: `{{APP_URL}}`
 
 ---
 
@@ -46,7 +48,7 @@ The system is available at: `http://[server-IP-address]:3001`
 
 1. Open your browser and enter the system address
 2. Enter your **email address** and **password**
-3. Click the **"Login"** button
+3. Click the **"Влез в системата"** button
 
 ### Forgotten Password
 
@@ -69,11 +71,13 @@ The dashboard is the home page after logging in.
 | 🚚 Supply Chain | Number of suppliers, pending orders |
 | 🏭 Manufacturing | Active BOMs, work orders in progress |
 | 🛒 Point of Sale | Registers, today's sales, today's revenue |
+| 💰 Finance | Outgoing invoices, revenue, receivables, payables |
 | 💾 Backup | Active policies, last backup |
+| 🔌 Integrations | Last successful sync, last run status, recipes waiting for activation |
 
 ### Navigation
 
-- Click **"View →"** on each card to open the corresponding module
+- Click **"Виж →"** on each card to open the corresponding module
 - Red numbers indicate **warnings** (e.g. items below minimum stock)
 
 ---
@@ -85,8 +89,9 @@ The dashboard is the home page after logging in.
 ### Adding a User
 
 1. Go to **Users** in the menu
-2. Fill in the form: Email, Password, Role
-3. Click **"Add"**
+2. Click **"+ Нов потребител"**
+3. Fill in the form: Email, Password, Role
+4. Click **"Запази"**
 
 ### User Roles
 
@@ -100,10 +105,9 @@ The dashboard is the home page after logging in.
 
 ### Changing a Password
 
-1. Find the user in the list
-2. Click the 🔑 icon
-3. Enter the new password
-4. Confirm with **"Save"**
+1. Find the user in the list and click the row
+2. Fill in **"Нова парола"**
+3. Confirm with **"Запази промените"**
 
 ---
 
@@ -111,27 +115,29 @@ The dashboard is the home page after logging in.
 
 This module manages warehouses, stock levels, and goods movements.
 
-### 5.1 Warehouses
+### Warehouses
 
 #### Adding a Warehouse
 
 1. Go to **Warehouse Management → Warehouses**
-2. Fill in: Code (e.g. WH-01), Name, Address
-3. Click **"Create"**
+2. Click **"Нов склад"**
+3. Fill in: Code (e.g. WH-01), Name, Address
+4. Click **"Създай"**
 
 #### Warehouse Locations
 
 Each warehouse has locations (e.g. A-01, B-02) for precise stock tracking.
 
-### 5.2 Products
+### Products
 
 #### Adding a Product
 
 1. Go to **Warehouse Management → Products**
-2. Fill in: Code, Name, Unit of measure
-3. Optional: Barcode, Minimum stock, Price
-4. When creating, you can enter **Initial stock** and select a warehouse
-5. Click **"Create product"**
+2. Click **"Нов продукт"**
+3. Fill in: Code, Name, Unit of measure
+4. Optional: Barcode, Minimum stock, Price
+5. When creating, you can enter **Initial stock** and select a warehouse
+6. Click **"Създай продукт"**
 
 #### Barcode Scanner
 
@@ -139,7 +145,7 @@ Each warehouse has locations (e.g. A-01, B-02) for precise stock tracking.
 - Choose mode: **USB/Bluetooth scanner** or **Camera**
 - Point the scanner at the barcode
 
-### 5.3 Stock
+### Stock
 
 Shows current stock by product and location.
 
@@ -152,25 +158,26 @@ Shows current stock by product and location.
 
 Use the dropdown at the top right to filter by a specific warehouse.
 
-### 5.4 Receipts (Goods In)
+### Приходни
 
-#### Creating a Receipt Document
+#### Creating a receipt document
 
-1. Go to **Warehouse Management → Receipts**
-2. Select a warehouse and enter the supplier
-3. Click **"Create"**
-4. In the detail view, add items
-5. Click **"Confirm"** to post the receipt
+1. Go to **Warehouse Management → Приходни**
+2. Click **"Нова приходна бележка"**
+3. Select a warehouse and enter the supplier
+4. Click **"Създай"**
+5. In the detail view, add items
+6. Click **"Потвърди"** to post the receipt
 
-### 5.5 Issues (Goods Out)
+### Експедиции
 
-Same process as Receipts but for outgoing goods.
+Same process as Приходни, but for outgoing goods. The button is **"Нова експедиция"**.
 
-### 5.6 Movements
+### Movements
 
 Shows full history of all warehouse movements with type (In/Out/Transfer/Adjustment).
 
-### 5.7 Reports (WMS)
+### Reports (WMS)
 
 Three sections:
 
@@ -184,28 +191,30 @@ Choose: 7 days / 30 days / 90 days / Custom (from-to date)
 
 #### Excel Export
 
-Click the **"Export Excel"** button at the top right.
+Click the **"Експорт Excel"** button at the top right.
 
 ---
 
 ## 6. Supply Chain Management (SCM)
 
-### 6.1 Suppliers
+### Suppliers
 
 #### Adding a Supplier
 
 1. Go to **Supply Chain → Suppliers**
-2. Fill in: Code, Name, Contact, Phone, Email
-3. Click **"Create"**
+2. Click **"Нов доставчик"**
+3. Fill in: Code, Name, Contact, Phone, Email
+4. Click **"Създай"**
 
-### 6.2 Purchase Orders
+### Purchase Orders
 
 #### Creating an Order
 
-1. Select a supplier from the dropdown
-2. Click **"Create"**
-3. Add items and quantities
-4. Change status to **"Sent"** when you send the order
+1. Click **"Нова поръчка"**
+2. Select a supplier from the dropdown
+3. Click **"Създай"**
+4. Add items and quantities
+5. Click **"Изпрати"** when you send the order
 
 #### Order Statuses
 
@@ -216,37 +225,39 @@ Click the **"Export Excel"** button at the top right.
 | 📦 Received | Goods have been received |
 | ❌ Cancelled | Order was cancelled |
 
-### 6.3 Deliveries
+### Deliveries
 
 When receiving goods:
 
 1. Go to **Deliveries**
-2. Link to a purchase order
+2. Click **"Нова доставка"** and link to a purchase order
 3. Confirm received quantities
-4. **Confirm** → automatically creates a WMS receipt document
+4. **Потвърди доставка** → automatically creates a WMS receipt document
 
 ---
 
 ## 7. Manufacturing (MES)
 
-### 7.1 Bill of Materials (BOM)
+### Bill of Materials (BOM)
 
 A BOM describes what materials are needed to produce a finished product.
 
 #### Creating a BOM
 
-1. Go to **Manufacturing → BOM**
-2. Select finished product and version
-3. Click **"Create"**
-4. In the detail view, add components (materials + quantities)
+1. Go to **Manufacturing → Рецептури (BOM)**
+2. Click **"Нова рецептура"**
+3. Select finished product and version
+4. Click **"Създай"**
+5. In the detail view, add components (materials + quantities)
 
-### 7.2 Work Orders
+### Work Orders
 
 #### Creating a Work Order
 
-1. Select a BOM and quantity
-2. Select warehouse and output location
-3. Click **"Create"**
+1. Click **"Ново нареждане"**
+2. Select a BOM and quantity
+3. Select warehouse and output location
+4. Click **"Създай"**
 
 #### Statuses
 
@@ -261,76 +272,185 @@ A BOM describes what materials are needed to produce a finished product.
 
 ## 8. Point of Sale (POS)
 
-### 8.1 Register (Terminal)
+### Register (Terminal)
 
 #### Making a Sale
 
-1. Go to **Point of Sale → Register**
-2. Select a register from the dropdown
+1. Go to **Point of Sale → Каса**
+2. Select a register
 3. Add products:
    - Click a product to add it
-   - Or click **"Scan"** for barcode scanner
-4. Select payment method: **Cash** or **Card**
-5. Click **"Complete Sale"**
+   - Or click **"Сканирай"** for the barcode scanner
+4. Select payment method: **Кеш** or **Карта**
+5. Optionally check **"Издай фактура"**
+6. Click **"Завърши продажба"**
 
-#### Receipt
+#### Goods receipt
 
-After completing a sale, a receipt is shown with:
+After a completed sale a goods receipt is shown. You can print it with **"Принтирай стокова разписка"**, download it with **"Свали стокова разписка"**, or continue with **"Нова продажба"**.
 
-- Company details (from Settings → Company)
-- List of items
-- Total amount and VAT (if applicable)
-- Payment method
+### Sales
 
-You can: **Print**, **Download**, or continue with **New Sale**
+**Point of Sale → Продажби** shows sales history with details.
 
-#### Invoice
+### Registers
 
-Check **"Issue Invoice"** before completing the sale.
+Manage physical registers. Each register is linked to a warehouse and a location.
 
-### 8.2 Sales (History)
+1. Go to **Point of Sale → Каси**
+2. Click **"Нова каса"**
+3. Fill in code, name, warehouse and location
+4. Click **"Създай"**
 
-Shows all completed sales with details.
+### Reports
 
-### 8.3 Registers (Management)
+**Point of Sale → Справки** shows sales and top items by period.
 
-Manage physical registers in the system.
+### Counterparties and invoices
+
+When the Finance module is not enabled, **Контрагенти** and **Фактури** appear in the menu. From there you create a counterparty with **"Нов контрагент"** and review POS invoices.
 
 ---
 
-## 9. Backup
+## 9. Finance
 
-### 9.1 Policies
+Full accounting module with double-entry bookkeeping, compliant with Bulgarian regulations.
 
-A policy defines when and how backups run.
+### Customers
 
-#### Creating a Policy
+Manage legal entity customers for invoicing.
+
+1. Go to **Finance → Customers**
+2. Click **"Нов клиент"**
+
+### Invoices
+
+Outgoing (to customers) and incoming (from suppliers) invoices.
+Numbering: separate sequential numbers per document type.
+Issued invoices are immutable (Bulgarian law).
+
+### Receivables and Payables
+
+Created automatically when an invoice is issued.
+Record payments via the **"Плащане"** button.
+
+### General ledger
+
+Journal entries (double-entry) — automated from SCM.
+Each delivery → debit Inventory/credit Suppliers.
+
+### Bank operations
+
+Manual bank transaction entry + matching with receivables/payables.
+
+### Reports
+
+Trial balance, P&L, Balance sheet — with Excel export.
+
+### Accounting periods
+
+Month closing prevents editing past entries.
+Only SUPER_ADMIN can reopen a closed period.
+
+---
+
+## 10. Backup
+
+### Policies
+
+A policy is a rule for automatic backups. It sets:
+
+- **График** — a cron expression, for example `0 2 * * *` (every day at 02:00)
+- **Задържане (дни)** — how many days archives are kept
+- **Цел** — LOCAL or S3, and a path when needed
+- **Криптиране** — Да or Не
+
+#### Creating a policy
 
 1. Go to **Backup → Policies**
-2. Set: Name, Frequency (daily/weekly), Time
-3. Click **"Create"**
+2. Click **"Нова политика"**
+3. Fill in name, schedule, retention, target and encryption
+4. Click **"Създай"**
 
-### 9.2 Backup History
+From the same screen a policy is edited with **"Редактирай"** and saved with **"Запази"**. **"Спри"** stops the policy after confirmation. A stopped policy does not make automatic backups until you turn it on again with **"Включи"**. **"Стартирай сега"** runs a backup immediately.
 
-Shows all completed backups with status and size.
+### History
 
-### 9.3 Restore Points
+**Backup → History** shows completed jobs: policy, status, start, end and size.
 
-To restore data from a specific point, contact your system administrator.
+Statuses: Изчакване, Изпълнява се, Завършено, Грешка, Верифицирано.
+
+The history shows whether backups are running. Successful jobs have status Завършено or Верифицирано and a size. Failed jobs have status Грешка.
+
+### Restore points
+
+A restore point is a successful archive from which data can be brought back. Restore points are created automatically after a successful backup.
+
+**"Тест на възстановяване"** restores the archive into a temporary database, counts tables and rows, and deletes the temporary database. This checks that the archive is usable. The live database is not changed.
+
+Restoring onto the live database is an operation performed by the vendor on request.
 
 ---
 
-## 10. Settings
+## 11. Integrations
+
+The module syncs the Barsy catalogue into DFlowERP: products and recipes.
+
+### What is synced
+
+- New products are created in the system
+- Existing products are updated (name, unit, price, category)
+- New recipes are created as inactive versions
+- A change to an existing recipe does **not** replace the active recipe. A new **inactive** version is created
+
+A technologist must review the new version in **Manufacturing → Рецептури (BOM)** and activate it. Until then, production continues with the current active version.
+
+### How often
+
+By default, sync runs every 15 minutes (`*/15 * * * *`). The interval is set with a cron expression in **Integrations → Settings**. An administrator can also run sync immediately with **"Синхронизирай сега"**.
+
+### Settings
 
 > 🔒 Access: SUPER_ADMIN, ADMIN
 
-### 10.1 Profile
+1. Go to **Integrations → Settings**
+2. Fill in URL, site id (bid), username and password
+3. Set the cron expression, whether the connection is active, and the streams (default **СЛАДКАРСКИ ЦЕХ**)
+4. Click **"Запази"**
+5. **"Провери връзката"** checks access to Barsy. If permissions are missing, they are listed one by one — those permissions must be added to the Barsy user by their administrator
+6. The password is never shown. When editing, the field is empty; an empty field means keep the current password
+
+### Journal
+
+> Access: SUPER_ADMIN, ADMIN, MANAGER
+
+**Integrations → Journal** shows runs, newest first. Columns: start, duration, status, created products, updated products, new recipes, new versions, skipped.
+
+The status is coloured: success, failed, running.
+
+Open a row for details. Changes are readable, for example:
+
+- New product: NAME (code)
+- NAME (code): price from X to Y
+- New recipe: NAME (code), version V
+- NAME (code): new version V, waiting for activation — with a link to the recipe in MES
+- NAME (code): skipped — REASON
+
+On a failed run, the error text is shown clearly in the details.
+
+---
+
+## 12. Settings
+
+> 🔒 Access: SUPER_ADMIN, ADMIN
+
+### Profile
 
 Change your own: Email, Password, Names
 
-### 10.2 Company
+### Company
 
-Company data used in receipts and invoices:
+Company data used in invoices:
 
 - Name, Manager
 - EIK/VAT ID, VAT number
@@ -339,7 +459,7 @@ Company data used in receipts and invoices:
 - Bank, IBAN
 - Logo (URL)
 
-### 10.3 License
+### License
 
 Shows information about the current license:
 
@@ -347,13 +467,13 @@ Shows information about the current license:
 - Active modules
 - Maximum number of users
 
-### 10.4 System
+### System
 
 Technical information about the installation.
 
 ---
 
-## 11. Roles and Permissions
+## 13. Roles and Permissions
 
 | Function | READONLY | OPERATOR | MANAGER | ADMIN | SUPER_ADMIN |
 |----------|----------|----------|---------|-------|-------------|

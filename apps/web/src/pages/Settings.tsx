@@ -306,7 +306,7 @@ function CompanySettings() {
     <div style={{ background: 'white', border: '1px solid #e5e7eb', borderRadius: 10, padding: 24 }}>
       <h2 style={{ fontSize: 16, fontWeight: 600, margin: '0 0 4px' }}>Настройки на фирмата</h2>
       <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 20px' }}>
-        Тези данни се използват в касови бележки и фактури
+        Тези данни се използват във фактури
       </p>
 
       {section('Основни данни')}
@@ -548,7 +548,7 @@ export default function Settings() {
         <h1 style={{ fontSize: 22, fontWeight: 600, margin: 0 }}>Настройки</h1>
         <HelpTooltip
           title="Настройки"
-          content="Профил — лични данни. Фирма — данни за касови бележки и фактури. Лиценз — информация за абонамента. Експорт — изтегляне на данни в Excel/JSON/CSV. Система — техническа информация."
+          content="Профил — лични данни. Фирма — данни за фактури. Лиценз — информация за абонамента. Експорт — изтегляне на данни в Excel/JSON/CSV. Система — техническа информация."
         />
         {activeTab === 'export' && (
           <HelpTooltip
